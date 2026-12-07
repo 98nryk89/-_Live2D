@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+projects/*/out/
+.DS_Store
+projects/*/aligned/
+projects/*/aligned_revised/
+projects/mukachi_kachi/*_mask.png
+projects/mukachi_kachi/accessory_backing.png
+dist/_verification_baseline.html
+docs/verification/aligned_faces.jpg
+docs/verification/repair_0.4.0/supplied_eyes_aligned.jpg

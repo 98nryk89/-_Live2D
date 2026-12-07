@@ -1,0 +1,15 @@
+{
+  "source": "character_materials/mukachi_kachi/base_revised.png",
+  "sha256": "050021aa9897ea2ef160df39395cec8032af058bbe03aa377b02512b0ed9f39a",
+  "coordinate_reference": "0.12.2 base.png",
+  "size": [
+    1350,
+    1165
+  ],
+  "registration": "DIS structural registration, premultiplied-alpha sampling",
+  "median_offset_xy": [
+    4.564545631408691,
+    6.778848648071289
+  ],
+  "expressions": "local material-conditioned palette transfer; authored shapes retained"
+}

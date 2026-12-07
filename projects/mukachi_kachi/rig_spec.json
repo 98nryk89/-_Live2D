@@ -1,0 +1,137 @@
+{
+  "method": "original painted neck; completed V head/neck/body layout",
+  "neck_connection": {
+    "mesh": "neck",
+    "effect": {
+      "type": "head3d",
+      "yaw": "AngleX",
+      "pitch": "AngleY",
+      "roll": "AngleZ",
+      "center": [
+        680,
+        300
+      ],
+      "pivot": [
+        687,
+        467.0833333333333
+      ],
+      "Rx": 245,
+      "Ry": 255,
+      "Rz": 155,
+      "k": 1,
+      "restRoll": 6.530486248611499,
+      "restRollPivot": [
+        687,
+        435
+      ],
+      "rollBounds": [
+        -5,
+        5
+      ],
+      "vz": true,
+      "rigid": 0,
+      "weight": {
+        "mode": "y",
+        "from": 490.0,
+        "to": 413.6111111111111
+      }
+    },
+    "depth": 100.9244629265978,
+    "step": 6,
+    "reference": "reference_sources/v_completed_neck.json",
+    "materials": "projects/mukachi_kachi/v_neck_materials.json"
+  },
+  "companion_blink": {
+    "period_seconds": 4,
+    "closed_eyes_source": "smile",
+    "independent": true
+  },
+  "head": {
+    "type": "head3d",
+    "yaw": "AngleX",
+    "pitch": "AngleY",
+    "roll": "AngleZ",
+    "center": [
+      680,
+      300
+    ],
+    "pivot": [
+      687,
+      467.0833333333333
+    ],
+    "Rx": 245,
+    "Ry": 255,
+    "Rz": 155,
+    "k": 0.65,
+    "restRoll": 6.530486248611499,
+    "restRollPivot": [
+      687,
+      435
+    ],
+    "rollBounds": [
+      -5,
+      5
+    ],
+    "extraRoll": {
+      "param": "AngleZ",
+      "map": [
+        [
+          -8,
+          -3
+        ],
+        [
+          -5,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          5,
+          0
+        ]
+      ],
+      "pivot": [
+        687,
+        435
+      ]
+    }
+  },
+  "body_motion_px": [
+    135,
+    70
+  ],
+  "independent_hair_physics": false,
+  "hidden_region_backing": {
+    "eyes": "approved sheet, three registered colour-adapted drawings",
+    "mouth": "neutral lip erased only",
+    "accessories": "supplied clean backing beneath isolated ornaments"
+  },
+  "mouth_steps": 32,
+  "eyes": "three approved drawings, no local warps or synthetic intermediate frames",
+  "accessory_physics": {
+    "mode": "gravity-pendulum",
+    "gravity_axis": "+Y",
+    "gravity": 2200,
+    "damping_ratio": 0.24,
+    "limits_degrees": 65,
+    "motion_gain_default": 0.2
+  },
+  "accessories": [
+    "earring_red",
+    "earring_name",
+    "tassel_left_upper",
+    "tassel_left_middle",
+    "tassel_right_upper",
+    "tassel_right_middle",
+    "tassel_right_lower",
+    "tassel_left_lower",
+    "tassel_center_lower"
+  ],
+  "limitations": [
+    "Original neck pixels preserved; V-style weighting; appearance requires review; long hidden hair not reconstructed",
+    "Input closed-mouth misclassification remains an unverified baseline issue",
+    "Source silhouette colour fringe retained; local hidden ornament backing reconstructed"
+  ]
+}

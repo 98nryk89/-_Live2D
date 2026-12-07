@@ -1,0 +1,11 @@
+{
+  "source": "character_materials/mukachi_kachi/base_revised.png",
+  "source_sha256": "050021aa9897ea2ef160df39395cec8032af058bbe03aa377b02512b0ed9f39a",
+  "source_neck_pixels_preserved": 5349,
+  "neck_texture": "original RGB, including contour and shading",
+  "underjaw_backing": "same-image neck skin copied only into the occluded duplicate jaw stroke",
+  "collar_overlap": "same-image skin beneath foreground collar; collar stroke retained in foreground",
+  "collar_backing": "original lining sampled into small hidden side regions behind the neck",
+  "generated_neck_layers_used": [],
+  "reference": "98nryk89/V @91f240f75a437830697126397fce60a8202b6b16 tools/refine_face.py and neck rig"
+}

@@ -1,0 +1,93 @@
+{
+  "blink_open": {
+    "source": "character_materials/mukachi_kachi/revision4_originals/144293AF-BF17-45E0-9F65-2D0D24772930.PNG",
+    "sha256": "f47a8872b649cc256893cadc7e505ff1d5d3a3de5587b8862f1a122640c06847",
+    "panel_crop": [
+      0,
+      0,
+      724,
+      724
+    ],
+    "transform_to_base": [
+      [
+        1.129806285432836,
+        -0.00025715618345852314,
+        256.45079549599114
+      ],
+      [
+        0.00025715618345852314,
+        1.129806285432836,
+        -0.39062359135577357
+      ]
+    ],
+    "inliers": 30,
+    "median_error_px": 0.48740348667051536
+  },
+  "blink_half": {
+    "source": "character_materials/mukachi_kachi/revision4_originals/144293AF-BF17-45E0-9F65-2D0D24772930.PNG",
+    "sha256": "f47a8872b649cc256893cadc7e505ff1d5d3a3de5587b8862f1a122640c06847",
+    "panel_crop": [
+      724,
+      0,
+      1448,
+      724
+    ],
+    "transform_to_base": [
+      [
+        1.1346300357363888,
+        -0.002833308502771357,
+        254.87176078045607
+      ],
+      [
+        0.002833308502771357,
+        1.1346300357363888,
+        -2.083009688307593
+      ]
+    ],
+    "inliers": 38,
+    "median_error_px": 0.6515341920144598
+  },
+  "blink_closed": {
+    "source": "character_materials/mukachi_kachi/revision4_originals/144293AF-BF17-45E0-9F65-2D0D24772930.PNG",
+    "sha256": "f47a8872b649cc256893cadc7e505ff1d5d3a3de5587b8862f1a122640c06847",
+    "panel_crop": [
+      1448,
+      0,
+      2172,
+      724
+    ],
+    "transform_to_base": [
+      [
+        1.1310148853279636,
+        0.0006449244503949205,
+        255.8098896822627
+      ],
+      [
+        -0.0006449244503949205,
+        1.1310148853279636,
+        -0.12428999153304217
+      ]
+    ],
+    "inliers": 37,
+    "median_error_px": 0.5328156404239431
+  },
+  "clean_backing": {
+    "source": "character_materials/mukachi_kachi/revision4_originals/3ED546B9-763F-4477-A112-0E897A623EE3.PNG",
+    "sha256": "df6deb8664e6498763978cede8427956bc02d24f74c9867ea554e31aeac61ddf",
+    "panel_crop": null,
+    "transform_to_base": [
+      [
+        0.9998219695570544,
+        0.0009220031446217021,
+        0.5516157196166159
+      ],
+      [
+        -0.0009220031446217021,
+        0.9998219695570544,
+        0.5438400992699011
+      ]
+    ],
+    "inliers": 54,
+    "median_error_px": 0.5171456621791228
+  }
+}

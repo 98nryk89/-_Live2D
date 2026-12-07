@@ -1,0 +1,191 @@
+{
+  "base": {
+    "original": "character_materials/mukachi_kachi/base.png",
+    "sha256": "6f89edeb3008b213fc3a34c63024d12ec0cd0e5b3f28b8835a8f75095038d65b",
+    "size": [
+      1350,
+      1165
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0
+      ]
+    ],
+    "inliers": 0,
+    "median_landmark_error_px": 0
+  },
+  "eyes_closed": {
+    "original": "character_materials/mukachi_kachi/eyes_closed.png",
+    "sha256": "864c9767ebd6417e8423f71a617186f2f4f5c53aa60904ff99465005265f0cb8",
+    "size": [
+      1350,
+      1165
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        0.9972522545431022,
+        -0.0022325562576227327,
+        2.218429494640241
+      ],
+      [
+        0.0022325562576227327,
+        0.9972522545431022,
+        -1.431683603080183
+      ]
+    ],
+    "inliers": 112,
+    "median_landmark_error_px": 0.5269749654811857
+  },
+  "mouth_a": {
+    "original": "character_materials/mukachi_kachi/mouth_a.png",
+    "sha256": "3ba6ca489a101d145a9541494ceca90b1d2b13e1f7c8d572227e45d7d13d619c",
+    "size": [
+      1350,
+      1165
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        0.9989814420528116,
+        -0.005384308703744027,
+        4.878023032614429
+      ],
+      [
+        0.005384308703744027,
+        0.9989814420528116,
+        -3.4089920745621574
+      ]
+    ],
+    "inliers": 73,
+    "median_landmark_error_px": 0.8543552821990703
+  },
+  "mouth_i": {
+    "original": "character_materials/mukachi_kachi/mouth_i.png",
+    "sha256": "d7fc9a6af4d573b9d0a8f847145b36cd21c95b8fe7e6dbecff85831fdafd15a7",
+    "size": [
+      1122,
+      1402
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        0.840245804058297,
+        -0.0040278084536520715,
+        199.3505943057592
+      ],
+      [
+        0.0040278084536520715,
+        0.840245804058297,
+        -4.596852505905272
+      ]
+    ],
+    "inliers": 72,
+    "median_landmark_error_px": 0.5534108148750899
+  },
+  "mouth_e": {
+    "original": "character_materials/mukachi_kachi/mouth_e.png",
+    "sha256": "dfaec97bc4bba7ecb3372a299b468fcd74827ca687a857566bf8d4948d816255",
+    "size": [
+      1350,
+      1165
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        0.9983735462272413,
+        -0.0014497641954372238,
+        1.2417841242667869
+      ],
+      [
+        0.0014497641954372238,
+        0.9983735462272413,
+        -0.7929776166990848
+      ]
+    ],
+    "inliers": 117,
+    "median_landmark_error_px": 0.5479035397097206
+  },
+  "smile": {
+    "original": "character_materials/mukachi_kachi/smile.png",
+    "sha256": "4d4c545699bfeb0ae246f2810e40efe7318c3ee39aa6e9cbedb60630dd71dd6d",
+    "size": [
+      1350,
+      1165
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        0.995148047299841,
+        0.0005513466415145429,
+        4.732451354143725
+      ],
+      [
+        -0.0005513466415145429,
+        0.995148047299841,
+        0.5752410143137577
+      ]
+    ],
+    "inliers": 56,
+    "median_landmark_error_px": 1.1777370330568422
+  },
+  "surprise": {
+    "original": "character_materials/mukachi_kachi/surprise.png",
+    "sha256": "882c5101a7df8bbab57a6408b86aaf3b32a1b26cfa0c849eec72dd1359f70ac7",
+    "size": [
+      1350,
+      1165
+    ],
+    "mode": "RGBA",
+    "alpha_range": [
+      0,
+      255
+    ],
+    "transform_to_base": [
+      [
+        1.0066915509130228,
+        -0.010715386524304543,
+        -1.4338044981048659
+      ],
+      [
+        0.010715386524304543,
+        1.0066915509130228,
+        -6.431215814532814
+      ]
+    ],
+    "inliers": 40,
+    "median_landmark_error_px": 0.5229035378541935
+  }
+}
