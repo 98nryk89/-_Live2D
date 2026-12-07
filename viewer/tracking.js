@@ -10,6 +10,10 @@
   const MODEL = OVR.model || 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  // Forehead, nose bridge and temple landmarks, outside the eyelids and lips.
+  const BODY_POINTS = [10, 151, 168, 127, 356];
+  const median = values => values.sort((a,b) => a-b)[Math.floor(values.length / 2)];
+
   // MediaPipe uses a column-major 4x4 face transform. Translation and scale
   // must not masquerade as neck rotation. Euler angles are in camera degrees.
   function rotationFromMatrix(data) {
@@ -39,7 +43,8 @@
   class Tracker {
     constructor(model, opts = {}) {
       this.m = model; this.opts = Object.assign({ invX: false, invY: false, invZ: false, smooth: 0.45, gainX: 1, gainY: 1, gainZ: 1, gainMove: 1, autoSmile: true, autoSurprise: true }, opts);
-      this.neutral = { yaw: 0, pitch: 0.45, x: null, y: null, eyeDist: null, rotation: null };
+      this.neutral = { yaw: 0, pitch: 0.45, rotation: null };
+      this.bodySample = null; this.bodyNeutral = null;
       this.raw = null; this.state = {}; this.running = false;
       this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
@@ -93,8 +98,9 @@
     }
 
     calibrate() {
-      if (!this.raw) return;
-      this.neutral = { ...this.raw };
+      if (!this.bodySample) return;
+      this.bodyNeutral = this.bodySample;
+      if (this.raw) this.neutral = { ...this.raw };
       for (const key of ['BodyX','BodyY','AngleX','AngleY','AngleZ']) this.state[key] = 0;
       this.m.setParams({ BodyX: 0, BodyY: 0, AngleX: 0, AngleY: 0, AngleZ: 0 });
       this.setAutoSmile(this.opts.autoSmile);
@@ -107,6 +113,25 @@
       const ok = this.feed(v, performance.now());
       if (!ok) { if (++this._miss === 30 && this._onStatus) this._onStatus('顔が検出できません。明るさ・カメラの向きを確認してください'); }
       else { if (this._miss >= 30 && this._onStatus) this._onStatus('トラッキング中'); this._miss = 0; }
+    }
+
+    updateBody(landmarks) {
+      const points = BODY_POINTS.map(i => landmarks[i]);
+      if (!points.every(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))) return;
+      const span = Math.hypot(points[4].x-points[3].x, points[4].y-points[3].y);
+      if (span < .001) return;
+      this.bodySample = {points, scale: span * .75};
+      this.bodyNeutral ??= this.bodySample;
+      const reference = this.bodyNeutral;
+      for (const [axis, key, sign] of [['x','BodyX',this.opts.invX ? 1 : -1],
+                                      ['y','BodyY',this.opts.invY ? -1 : 1]]) {
+        const shift = median(points.map((point,i) => point[axis]-reference.points[i][axis])) / reference.scale;
+        const movement = Math.sign(shift) * Math.max(0, Math.abs(shift) - .012);
+        const target = clamp(sign * movement * 1.5 * this.opts.gainMove, -1, 1);
+        const previous = this.state[key] ?? 0;
+        this.state[key] = previous + (target-previous) * (1-this.opts.smooth);
+        this.m.setParam(key,this.state[key]);
+      }
     }
 
     updateEyes(blinkLeft, blinkRight, tsMs) {
@@ -137,8 +162,7 @@
       const blinkLeft = g('eyeBlinkLeft'), blinkRight = g('eyeBlinkRight');
       const blink = Math.max(blinkLeft, blinkRight);
       this.updateEyes(blinkLeft, blinkRight, tsMs);
-      // A blink can briefly shift pose, face position and lip estimates together.
-      // Hold their last clean output until both eyes have settled again.
+      // The mouth and automatic expressions can spike during a blink.
       if (blink >= (this.blinkGuard ? .17 : .27)) {
         if (!this.blinkGuard) {
           this.smileHold = this.smileRelease = this.surpriseHold = this.surpriseRelease = 0;
@@ -150,55 +174,49 @@
         this.eyesOpenSince ??= tsMs;
         if (tsMs - this.eyesOpenSince >= 90) this.blinkGuard = false;
       }
+      const L = res.faceLandmarks[0];
+      this.updateBody(L);
+      this.lastMatrix = res.facialTransformationMatrixes?.[0]
+        ? Array.from(res.facialTransformationMatrixes[0].data) : null;
+      const P = i => L[i];
+      const left = P(127), right = P(356), nose = P(1), chin = P(152);
+      const mid = {x:(left.x+right.x)/2, y:(left.y+right.y)/2};
+      const span = Math.hypot(right.x-left.x,right.y-left.y) || 1e-3;
+      const ex = (right.x-left.x)/span, ey = (right.y-left.y)/span;
+      const nx = nose.x-mid.x, ny = nose.y-mid.y, cx = chin.x-mid.x, cy = chin.y-mid.y;
+      const yaw = (nx*ex+ny*ey)/span;
+      const pitch = (-nx*ey+ny*ex)/((-cx*ey+cy*ex)||1e-3);
+      const roll = Math.atan2(ey,ex)*180/Math.PI;
+      const rotation = rotationFromMatrix(this.lastMatrix);
+      const o = this.opts, n = this.neutral;
+      n.roll ??= roll;
+      if (rotation && !n.rotation) n.rotation = rotation;
+      const delta = (a,b) => ((a-b+540)%360)-180;
+      const ax = rotation ? -delta(rotation.yaw,n.rotation.yaw) : -(yaw-n.yaw)*13;
+      const ay = rotation ? -delta(rotation.pitch,n.rotation.pitch) : -(pitch-n.pitch)*30;
+      const az = rotation ? delta(rotation.roll,n.rotation.roll) : -(roll-n.roll);
+      const pose = {
+        AngleX: clamp(ax*o.gainX*(o.invX?-1:1),-5,5),
+        AngleY: clamp(ay*o.gainY*(o.invY?-1:1),-10,5),
+        AngleZ: clamp(az*o.gainZ*(o.invZ?-1:1),-8,5),
+      };
+      for (const [key,target] of Object.entries(pose)) {
+        const previous = this.state[key] ?? target;
+        this.state[key] = previous + (target-previous)*(1-o.smooth);
+        this.m.setParam(key,this.state[key]);
+      }
       if (this.blinkGuard) {
         this.lastSmileTime = tsMs;
         return true;
       }
-      const L = res.faceLandmarks[0];
-      this.lastMatrix = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0] ? Array.from(res.facialTransformationMatrixes[0].data) : null;
-      const P = i => L[i];
-      // raw (un-mirrored) camera image: landmark 33 = user's right eye (image-left), 263 = user's left eye (image-right)
-      const eR = P(33), eL = P(263), nose = P(1), chin = P(152), mouthC = [(P(61).x + P(291).x) / 2, (P(61).y + P(291).y) / 2];
-      const mid = { x: (eR.x + eL.x) / 2, y: (eR.y + eL.y) / 2 };
-      const eyeDist = Math.hypot(eL.x - eR.x, eL.y - eR.y) || 1e-3;
-      // measure in the head's own frame (x along the eye line) so head tilt does not leak into turn/nod
-      const ex = (eL.x - eR.x) / eyeDist, ey = (eL.y - eR.y) / eyeDist;       // unit vector along the eyes
-      const nx = nose.x - mid.x, ny = nose.y - mid.y, cx = chin.x - mid.x, cy = chin.y - mid.y;
-      const yaw = (nx * ex + ny * ey) / eyeDist;                              // + = nose toward the user's left eye (image-right)
-      const downNose = -nx * ey + ny * ex, downChin = -cx * ey + cy * ex;     // components along "down" in the head frame
-      const pitch = downNose / (downChin || 1e-3);                            // larger = looking down
-      const roll = Math.atan2(eL.y - eR.y, eL.x - eR.x) * 180 / Math.PI;
-      const rotation = rotationFromMatrix(this.lastMatrix);
-      const mouthWidth = Math.hypot(P(291).x-P(61).x,P(291).y-P(61).y) / eyeDist;
-      const aspect = Math.hypot(P(14).x-P(13).x,P(14).y-P(13).y)/(mouthWidth*eyeDist || 1e-3);
-      this.raw = { yaw, pitch, roll, x: mid.x, y: mid.y, eyeDist, rotation, mouthWidth, lipAspect: aspect };
-      if (this.neutral.lipAspect == null) this.neutral.lipAspect = aspect;
-      if (this.neutral.mouthWidth == null) this.neutral.mouthWidth = mouthWidth;
-      if (rotation && !this.neutral.rotation) this.neutral.rotation = { ...rotation };
-      if (this.neutral.x == null) Object.assign(this.neutral, { x: mid.x, y: mid.y, eyeDist });
-      const o = this.opts;
-      // mirrored preview: user turning to their right (nose to image-left) => avatar turns to screen-right (+AngleX)
-      let ax = -(yaw - this.neutral.yaw) * 13 * o.gainX;
-      let ay = -(pitch - this.neutral.pitch) * 30 * o.gainY;
-      if(this.neutral.roll==null)this.neutral.roll=roll;
-      let az = -(roll-this.neutral.roll)*o.gainZ;
-      if (rotation) {
-        const n = this.neutral.rotation;
-        // Mirror camera yaw, positive camera pitch looks down, camera roll
-        // already has the mirrored screen tilt sign. Keep the specified caps.
-        const delta = (a,b) => ((a-b+540)%360)-180;
-        ax = -delta(rotation.yaw,n.yaw) * o.gainX;
-        ay = -delta(rotation.pitch,n.pitch) * o.gainY;
-        az = delta(rotation.roll,n.roll)*o.gainZ;
-      }
-      if (o.invX) ax = -ax; if (o.invY) ay = -ay; if (o.invZ) az = -az;
-      // Translation comes from face position, independently of nose/eye angles.
-      const bx = -(mid.x - this.neutral.x) / this.neutral.eyeDist * 1.5 * o.gainMove * (o.invX ? -1 : 1);
-      const by = (mid.y - this.neutral.y) / this.neutral.eyeDist * 1.5 * o.gainMove * (o.invY ? -1 : 1);
-      const t = {
-        AngleX: clamp(ax, -5, 5), AngleY: clamp(ay, -10, 5), AngleZ: clamp(az, -8, 5),
-        BodyX: clamp(bx, -1, 1), BodyY: clamp(by, -1, 1),
-      };
+      const eyeDist = Math.hypot(P(263).x-P(33).x,P(263).y-P(33).y) || 1e-3;
+      const lipWidth = Math.hypot(P(291).x-P(61).x,P(291).y-P(61).y) || 1e-3;
+      const mouthWidth = lipWidth/eyeDist;
+      const aspect = Math.hypot(P(14).x-P(13).x,P(14).y-P(13).y)/lipWidth;
+      this.raw = {yaw,pitch,roll,rotation,mouthWidth,lipAspect:aspect};
+      n.lipAspect ??= aspect;
+      n.mouthWidth ??= mouthWidth;
+      const t = {};
       if (o.autoSmile || o.autoSurprise) {
         const dt = this.lastSmileTime != null && tsMs>this.lastSmileTime ? Math.min((tsMs-this.lastSmileTime)/1000,.1) : 1/30;
         this.lastSmileTime = tsMs;

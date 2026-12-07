@@ -24,10 +24,12 @@ def main():
         page.evaluate('''()=>{
             M.stop(); M.opts.view=[0,0,1350,1165]; M.reset();
             window.t=new L2DTracker(M);
-            window.feed=(time,blink=0,jaw=0,shift=0,roll=0,left=blink,scores={})=>{
-                const landmarks=Array.from({length:478},()=>({x:.5+shift,y:.5}));
-                const put=(i,x,y)=>landmarks[i]={x:x+shift,y};
-                put(33,.38,.39);put(263,.62,.39);put(1,.5,.48);
+            window.feed=(time,blink=0,jaw=0,shift=0,roll=0,left=blink,scores={},eyeNoise=0,down=shift/2)=>{
+                const landmarks=Array.from({length:478},()=>({x:.5+shift,y:.5+down}));
+                const put=(i,x,y)=>landmarks[i]={x:x+shift,y:y+down};
+                put(10,.50,.26);put(151,.50,.30);put(168,.50,.38);
+                put(127,.34,.39);put(356,.66,.39);
+                put(33,.38+eyeNoise,.39-eyeNoise);put(263,.62+eyeNoise,.39-eyeNoise);put(1,.5,.48);
                 put(152,.5,.59);put(61,.46,.54);put(291,.54,.54);
                 put(13,.5,.54);put(14,.5,.54+jaw*.045);
                 const c=Math.cos(roll),s=Math.sin(roll);
@@ -48,9 +50,9 @@ def main():
 
         neutral = capture()
         before = page.evaluate('motion()')
-        page.evaluate('feed(66,.35,.85,.12,.4)')
+        page.evaluate('feed(66,.35,.85,0,0,.35,{},.12)')
         assert page.evaluate('motion()') == before
-        page.evaluate('feed(99,.95,.85,.12,.4);feed(132,.95,.85,.12,.4)')
+        page.evaluate('feed(99,.95,.85,0,0,.95,{},.12);feed(132,.95,.85,0,0,.95,{},.12)')
         assert page.evaluate('motion()') == before
         assert page.evaluate('M.params.EyeLOpen<.17 && M.params.EyeROpen<.17 && M.usingOriginal')
         closed = capture()
@@ -58,7 +60,7 @@ def main():
         eye_pixels = np.zeros(differences.shape, dtype=bool)
         eye_pixels[245:360, 545:820] = True
         assert differences.any() and not np.any(differences & ~eye_pixels)
-        page.evaluate('feed(165,.09,.8,.1,.35);feed(198,0,.8,.1,.35);feed(231,0,.8,.1,.35)')
+        page.evaluate('feed(165,.09,.8,0,0,.09,{},.1);feed(198,0,.8,0,0,0,{},.1);feed(231,0,.8,0,0,0,{},.1)')
         assert page.evaluate('motion()') == before
         page.evaluate('feed(264);feed(297)')
         assert page.evaluate('motion()') == before
@@ -66,27 +68,47 @@ def main():
         opened = capture()
         assert np.array_equal(np.asarray(neutral), np.asarray(opened))
 
-        # Speaking and body movement resume. A subsequent one-sided blink
-        # holds the already-open mouth rather than closing or changing it.
-        page.evaluate('feed(330,0,.65,.05,.10);feed(363,0,.65,.05,.10)')
-        talking = page.evaluate('motion()')
-        assert talking['MouthOpen'] > .3 and abs(talking['BodyX']) > .1
-        page.evaluate('feed(396,0,0,-.1,-.35,.95);feed(429,0,0,-.1,-.35,.95)')
-        assert page.evaluate('motion()') == talking
-        assert page.evaluate('M.params.EyeLOpen<.17 && M.params.EyeROpen>.83')
-        page.evaluate('''()=>{for(let i=1;i<=14;i++)feed(429+i*33);
-            M.renderStill()}''')
-        assert page.evaluate('M.params.MouthOpen < .005 && Math.abs(M.params.BodyX) < .005')
+        # The same diagonal translation must give the same per-frame
+        # BodyX/BodyY trace with or without a blink, including its reversal.
+        traces = page.evaluate('''()=>{
+            const trace = blinking => {
+                M.reset();window.t=new L2DTracker(M);feed(0);t.calibrate();
+                const shifts=[.01,.02,.03,.04,.05,.04,.03,.02,.01,0];
+                return shifts.map((x,i)=>{
+                    const closed=blinking&&i>=2&&i<=5;
+                    feed((i+1)*33,closed?.96:0,0,x,0,closed?.96:0,{},closed?.12:0,-x/2);
+                    return [M.params.BodyX,M.params.BodyY];
+                });
+            };
+            return [trace(false),trace(true)];
+        }''')
+        assert traces[0] == traces[1]
+        assert traces[1][4][0] < traces[1][2][0] < 0
+        assert traces[1][4][1] < traces[1][2][1] < 0
+
+        page.evaluate('M.reset();window.t=new L2DTracker(M);feed(0);t.calibrate()')
+        moving_start = capture()
+        page.evaluate('feed(33,.95,.8,.04,.04,.95,{},.08,-.02);feed(66,.95,.8,.065,.07,.95,{},.08,-.04)')
+        assert page.evaluate('M.params.EyeLOpen<.17 && M.params.BodyX<-.15 && M.params.BodyY<-.1')
+        assert page.evaluate('M.params.AngleZ>1 && M.params.MouthOpen===0')
+        moving_blink = capture()
+        page.evaluate('feed(99,0,0,.075,.07);feed(132,0,0,.08,.07);feed(165,0,0,.085,.07);feed(198,0,.65,.09,.07);feed(231,0,.65,.095,.07)')
+        assert page.evaluate('M.params.MouthOpen>.3 && M.params.EyeLOpen>.83')
+        moving_after = capture()
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.13.3'
+    proof = ROOT / 'docs/verification/repair_0.13.4'
     proof.mkdir(parents=True, exist_ok=True)
-    sheet = Image.new('RGB', (1350, 408), 'white')
+    sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
         sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 20))
         ImageDraw.Draw(sheet).text((i * 450 + 6, 4), label, fill='black')
+    for i, (label, image) in enumerate([('Motion starts', moving_start),
+                                       ('Moving during blink', moving_blink), ('Still tracking', moving_after)]):
+        sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 428))
+        ImageDraw.Draw(sheet).text((i * 450 + 6, 412), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
-    print(f'PASS: {differences.sum()} eye pixels changed; pose and mouth held through bilateral blink and wink.')
+    print(f'PASS: {differences.sum()} eye pixels changed; translation matches the open-eye path on both axes while blinking.')
 
 
 if __name__ == '__main__':
