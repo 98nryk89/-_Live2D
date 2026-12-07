@@ -41,6 +41,7 @@
       this.m = model; this.opts = Object.assign({ invX: false, invY: false, invZ: false, smooth: 0.45, gainX: 1, gainY: 1, gainZ: 1, gainMove: 1, autoSmile: true, autoSurprise: true }, opts);
       this.neutral = { yaw: 0, pitch: 0.45, x: null, y: null, eyeDist: null, rotation: null };
       this.raw = null; this.state = {}; this.running = false;
+      this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
       this.surpriseHold = 0; this.surpriseRelease = 0; this.autoSurprised = false;
       this.mouthActive = false; this.mouthForm = 0; this.mouthCandidate = 0; this.mouthCandidateFrames = 0;
@@ -108,6 +109,18 @@
       else { if (this._miss >= 30 && this._onStatus) this._onStatus('トラッキング中'); this._miss = 0; }
     }
 
+    updateEyes(blinkLeft, blinkRight, tsMs) {
+      const dt = this.lastEyeTime == null ? 1/30 : clamp((tsMs-this.lastEyeTime)/1000,0,.1);
+      this.lastEyeTime = tsMs;
+      for (const [key, blink] of [['EyeLOpen', blinkLeft], ['EyeROpen', blinkRight]]) {
+        const target = clamp(1 - (blink - .15) / .5, 0, 1);
+        const prev = this.state[key] ?? 1;
+        const amount = 1 - Math.exp(-dt / (target < prev ? .018 : .03));
+        this.state[key] = prev + (target - prev) * amount;
+        this.m.setParam(key, this.state[key]);
+      }
+    }
+
     // process one frame (video element, canvas or image) taken by an UN-mirrored camera
     feed(source, tsMs) {
       const res = this.landmarker.detectForVideo(source, tsMs);
@@ -115,6 +128,31 @@
         if (this.opts.autoSmile) this.setAutoSmile(true);
         if (this.opts.autoSurprise) this.setAutoSurprise(true);
         return false;
+      }
+      const bs = {};
+      if (res.faceBlendshapes?.[0]) {
+        for (const c of res.faceBlendshapes[0].categories) bs[c.categoryName] = c.score;
+      }
+      const g = k => bs[k] || 0;
+      const blinkLeft = g('eyeBlinkLeft'), blinkRight = g('eyeBlinkRight');
+      const blink = Math.max(blinkLeft, blinkRight);
+      this.updateEyes(blinkLeft, blinkRight, tsMs);
+      // A blink can briefly shift pose, face position and lip estimates together.
+      // Hold their last clean output until both eyes have settled again.
+      if (blink >= (this.blinkGuard ? .17 : .27)) {
+        if (!this.blinkGuard) {
+          this.smileHold = this.smileRelease = this.surpriseHold = this.surpriseRelease = 0;
+          this.mouthCandidateFrames = 0;
+        }
+        this.blinkGuard = true;
+        this.eyesOpenSince = null;
+      } else if (this.blinkGuard) {
+        this.eyesOpenSince ??= tsMs;
+        if (tsMs - this.eyesOpenSince >= 90) this.blinkGuard = false;
+      }
+      if (this.blinkGuard) {
+        this.lastSmileTime = tsMs;
+        return true;
       }
       const L = res.faceLandmarks[0];
       this.lastMatrix = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0] ? Array.from(res.facialTransformationMatrixes[0].data) : null;
@@ -161,15 +199,11 @@
         AngleX: clamp(ax, -5, 5), AngleY: clamp(ay, -10, 5), AngleZ: clamp(az, -8, 5),
         BodyX: clamp(bx, -1, 1), BodyY: clamp(by, -1, 1),
       };
-      const bs = {};
-      if (res.faceBlendshapes && res.faceBlendshapes[0]) for (const c of res.faceBlendshapes[0].categories) bs[c.categoryName] = c.score;
-      const g = k => bs[k] || 0;
       if (o.autoSmile || o.autoSurprise) {
         const dt = this.lastSmileTime != null && tsMs>this.lastSmileTime ? Math.min((tsMs-this.lastSmileTime)/1000,.1) : 1/30;
         this.lastSmileTime = tsMs;
         if (o.autoSurprise) {
           const wideScore = Math.min(g('eyeWideLeft'),g('eyeWideRight'));
-          const blink = Math.max(g('eyeBlinkLeft'),g('eyeBlinkRight'));
           if (!this.autoSurprised) {
             this.surpriseHold = wideScore>.80 && blink<.25 ? this.surpriseHold+dt : 0;
             if (this.surpriseHold>=.45) { this.autoSurprised = true; this.surpriseRelease = 0; }
@@ -194,9 +228,6 @@
         this.m.setParam('Smile',this.autoSmiling ? 1 : 0);
         }
       }
-      // mirror: user's left eye shows on screen-left -> EyeL
-      const open = b => clamp(1 - (b - 0.15) / 0.5, 0, 1);
-      t.EyeLOpen = open(g('eyeBlinkLeft')); t.EyeROpen = open(g('eyeBlinkRight'));
       // A dead zone and separate release threshold reject small lip motion.
       // Shape is discrete; only the opening amount is smoothed.
       const jaw = g('jawOpen'), stretch = (g('mouthStretchLeft')+g('mouthStretchRight'))/2;
@@ -221,12 +252,10 @@
       t.MouthOpen = this.mouthForm===0 ? baseOpen : Math.max(baseOpen,lipOpen);
       t.EyeBallX = clamp(((g('eyeLookOutRight') + g('eyeLookInLeft')) - (g('eyeLookOutLeft') + g('eyeLookInRight'))) / 1.2, -1, 1);
       t.EyeBallY = clamp(((g('eyeLookUpLeft') + g('eyeLookUpRight')) - (g('eyeLookDownLeft') + g('eyeLookDownRight'))) / 1.2, -1, 1);
-      const eyeDt=this.lastEyeTime==null?1/30:clamp((tsMs-this.lastEyeTime)/1000,0,.1);this.lastEyeTime=tsMs;
       const k = 1 - o.smooth;
       for (const key in t) {
         const prev = this.state[key] != null ? this.state[key] : (key === 'MouthOpen' ? 0 : t[key]);
-        // Brief time-based lid smoothing suppresses sample jitter without squashing the eye.
-        const kk = key === 'MouthOpen' ? 0.45 : ((key === 'EyeLOpen' || key === 'EyeROpen') ? 1-Math.exp(-eyeDt/(t[key] < prev ? .018 : .03)) : k);
+        const kk = key === 'MouthOpen' ? 0.45 : k;
         this.state[key] = prev + (t[key] - prev) * kk;
         if (key === 'MouthOpen') {
           if (t[key] === 0 && this.state[key] < 0.005) this.state[key] = 0;
