@@ -2,6 +2,22 @@
 (function(global){
   'use strict';
   const DEG=Math.PI/180,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  // Shared rigid 2D head motion for meshes and accessory attachment points.
+  function planarTransform(e,P){
+    const {pivot,extraPivot,rollGain,xPerDegree,yPerDegree}=e.planar;
+    const [px,py]=pivot;
+    const input=P[e.roll]||0;
+    const angle=clamp(input,...e.rollBounds)*rollGain*DEG;
+    const c=Math.cos(angle),s=Math.sin(angle);
+    const tx=px-c*px+s*py+(P[e.yaw]||0)*xPerDegree;
+    const ty=py-s*px-c*py+(P[e.pitch]||0)*yPerDegree;
+    const extra=e.extraRoll?global.L2D.mapLinear(e.extraRoll.map,P[e.extraRoll.param]||0)[0]*rollGain*DEG:0;
+    if(!extra)return [c,s,tx,ty];
+    const [ex,ey]=extraPivot;
+    const a=c*ex-s*ey+tx,b=s*ex+c*ey+ty;
+    const C=Math.cos(angle+extra),S=Math.sin(angle+extra);
+    return [C,S,a-C*ex+S*ey,b-S*ex-C*ey];
+  }
   function parentPoint(d,P,x,y){
     const e=d.parentHead;
     if(e){
@@ -22,6 +38,13 @@
     return [x+(P.BodyX||0)*d.bodyScale[0],y+(P.BodyY||0)*d.bodyScale[1]];
   }
   function frame(d,P){
+    if(d.parentHead?.planar){
+      const [c,s,tx,ty]=planarTransform(d.parentHead,P);
+      const bx=(P.BodyX||0)*d.bodyScale[0],by=(P.BodyY||0)*d.bodyScale[1];
+      const point=([x,y])=>[c*x-s*y+tx+bx,s*x+c*y+ty+by];
+      const pivot=point(d.nativePivot),com=point(d.nativeCom);
+      return {pivot,com,angle:Math.atan2(-(com[0]-pivot[0]),com[1]-pivot[1])};
+    }
     const pivot=parentPoint(d,P,...d.pivot),com=parentPoint(d,P,...d.com);
     if(d.nativePivot){
       const p0=parentPoint(d,{},...d.pivot),c0=parentPoint(d,{},...d.com);
@@ -60,5 +83,5 @@
     const angle=theta*DEG-f.angle+rest,c=Math.cos(angle),s=Math.sin(angle),[px,py]=f.pivot;
     for(let i=0;i<part._pos.length;i+=2){const dx=part._pos[i]-px,dy=part._pos[i+1]-py;part._pos[i]=px+dx*c-dy*s;part._pos[i+1]=py+dx*s+dy*c;}
   }
-  global.L2DGravity={parentPoint,frame,step,deform};
+  global.L2DGravity={parentPoint,planarTransform,frame,step,deform};
 })(window);

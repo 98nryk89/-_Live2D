@@ -21,6 +21,8 @@ y_scale=(490-435)/(v_reference['fixed_neck_y']-v_reference['measured_chin_y'])
 map_y=lambda y:435+(y-v_reference['measured_chin_y'])*y_scale
 head={'type':'head3d','yaw':'AngleX','pitch':'AngleY','roll':'AngleZ','center':[680,300],'pivot':[687,map_y(v_reference['head']['pivot'][1])],'Rx':245,'Ry':255,'Rz':155,'k':.65,'restRoll':6.530486248611499,'restRollPivot':[687,435]}
 head.update(rollBounds=[-5,5],extraRoll={'param': 'AngleZ', 'map': [[-8, -3], [-5, 0], [0, 0], [5, 0]], 'pivot': [687, 435]})
+pivot, extra_pivot=artwork.to_native([head['pivot'],head['extraRoll']['pivot']])
+head['planar']={'pivot':pivot,'extraPivot':extra_pivot,'rollGain':.6,'xPerDegree':.65,'yPerDegree':-.65}
 effects=[head,{'type':'translate','param':'BodyX','map':[[-1,-135,0],[0,0,0],[1,135,0]]},{'type':'translate','param':'BodyY','map':[[-1,0,-70],[0,0,0],[1,0,70]]}]
 parts=[]
 segmentation=segmentation_masks(base)
@@ -106,12 +108,12 @@ def param(id,lo,hi,default,label,step=None):
  p={'id':id,'min':lo,'max':hi,'default':default,'label':label}
  if step:p['step']=step
  params.append(p)
-for id,lo,hi,label in [('AngleX',-5,5,'顔 左右'),('AngleY',-10,5,'顔 下・上'),('AngleZ',-8,5,'かしげ（顔 左8度・右5度）'),('BodyX',-1,1,'全体 左右'),('BodyY',-1,1,'全体 上下')]:param(id,lo,hi,0,label)
+for id,lo,hi,label in [('AngleX',-5,5,'顔 左右'),('AngleY',-10,5,'顔 下・上'),('AngleZ',-8,5,'かしげ入力（実際の傾きは小さめ）'),('BodyX',-1,1,'全体 左右'),('BodyY',-1,1,'全体 上下')]:param(id,lo,hi,0,label)
 for id,label in [('EyeLOpen','左目'),('EyeROpen','右目')]:param(id,0,1,1,label)
 param('MouthOpen',0,1,0,'口 開き');param('MouthForm',0,2,0,'口 0あ/1い/2え',1)
 for id,label in [('Smile','笑顔'),('Surprise','驚き')]:param(id,0,1,0,label,1)
 param('CompanionEyeOpen',0,1,1,'熊の目');params[-1]['hidden']=True
-param('AccessoryGain',0,2,.20,'アクセサリーの揺れ量')
+param('AccessoryGain',0,2,.10,'アクセサリーの揺れ量')
 for d in physics:params.append({'id':d['output'],'min':-65,'max':65,'default':0,'hidden':True})
 rig={'version':1,'name':'無価値価値','modelId':'mukachi_kachi','size':[W,H],'view':[-210,-115,1770,1400],'params':params,'parts':parts,'physics':physics,'eyeMode':'authored-three-poses','original':'original.png'}
 (OUT/'rig.json').write_text(json.dumps(rig,ensure_ascii=False,separators=(',',':')))

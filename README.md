@@ -1,8 +1,8 @@
 # 無価値価値 Webカメラモデル
 
-配布版は **0.13.1** です。FinderでZIPを展開し、同梱のHTMLをMacのGoogle Chromeで直接開きます。「開始」でカメラを許可し、正面を向いて口を閉じた状態で「正面を較正」を押してください。顔追跡ライブラリとモデルの読み込みにはインターネット接続が必要です。iPhone、VTube Studio、Node.js、中継サーバーは不要です。
+配布版は **0.13.2** です。FinderでZIPを展開し、同梱のHTMLをMacのGoogle Chromeで直接開きます。「開始」でカメラを許可し、正面を向いて口を閉じた状態で「正面を較正」を押してください。顔追跡ライブラリとモデルの読み込みにはインターネット接続が必要です。iPhone、VTube Studio、Node.js、中継サーバーは不要です。
 
-[配布ZIP](https://github.com/98nryk89/-_Live2D/raw/refs/heads/main/dist/mukachi_kachi_webcam_0.13.1.zip) · [描画確認](docs/verification/repair_0.13.1) · [今回の変更と検査](docs/webcam-native-artwork.md)
+[配布ZIP](https://github.com/98nryk89/-_Live2D/raw/refs/heads/main/dist/mukachi_kachi_webcam_0.13.2.zip) · [描画確認](docs/verification/repair_0.13.2) · [今回の変更と検査](docs/webcam-native-artwork.md)
 
 静止時は添付PNGをそのまま表示し、瞬きや口だけが動くときは該当箇所に差分を重ねます。実Macカメラ、顔追跡の実動作、OBSは未確認です。引継ぎ元の原本・旧配布は [0.12.2の基準コミット](https://github.com/98nryk89/-Live2D/tree/4b3b9db5a9f261acf8c34814dc56ccdfb23352fb) にあります。
 

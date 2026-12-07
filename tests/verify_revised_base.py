@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROOF = ROOT / 'docs/verification/repair_0.13.1'
+PROOF = ROOT / 'docs/verification/repair_0.13.2'
 VIEWER = ROOT / 'dist/mukachi_kachi_webcam.html'
 NAMES = ('neutral', 'half blink', 'closed blink', 'mouth A', 'mouth I', 'mouth E',
          'smile', 'surprise', 'bear blink')
@@ -60,15 +60,25 @@ def main():
         old_viewer.write_bytes(archive.read(next(n for n in archive.namelist() if n.endswith('.html'))))
     baseline = rig(old_viewer.read_text())
     current = rig(VIEWER.read_text())
-    def without_native(definition):
-        return {k: v for k, v in definition.items() if k not in ('nativePivot', 'nativeCom')}
+    def without_planar(value):
+        if isinstance(value, dict):
+            return {k: without_planar(v) for k, v in value.items() if k != 'planar'}
+        if isinstance(value, list):
+            return [without_planar(v) for v in value]
+        return value
 
-    assert baseline['params'] == current['params']
-    assert baseline['physics'] == [without_native(d) for d in current['physics']]
+    old_params = {p['id']: p for p in baseline['params']}
+    for param in current['params']:
+        old = old_params[param['id']]
+        if param['id'] == 'AccessoryGain':
+            assert param == dict(old, default=.1)
+        elif param['id'] == 'AngleZ':
+            assert param == dict(old, label=param['label'])
+        else:
+            assert param == old
+    assert baseline['physics'] == without_planar(current['physics'])
     for old, new in zip(baseline['parts'], current['parts'], strict=True):
-        effects = [dict(e, definition=without_native(e['definition']))
-                   if e['type'] == 'gravity-pendulum' else e for e in new['effects']]
-        assert (old['id'], old['effects'], old['z']) == (new['id'], effects, new['z'])
+        assert old == without_planar(new)
 
     original_path = ROOT / 'character_materials/mukachi_kachi/base_revised.png'
     assert base64.b64decode(current['original'].split(',', 1)[1]) == original_path.read_bytes()
@@ -122,12 +132,28 @@ def main():
 
         page = load(VIEWER)
         old = load(old_viewer)
-        assert page.evaluate('''()=>{if(M.params.AccessoryGain!==.2)return false;
+        assert page.evaluate('''()=>{if(M.params.AccessoryGain!==.1)return false;
             M.setParam('AccessoryGain',1.3);document.querySelector('#reset').click();
-            return M.params.AccessoryGain===.2}''')
+            return M.params.AccessoryGain===.1}''')
         old_frames = capture(old, {})
+        old_right_up = capture(old, POSES[-1][1])
         pose_frames = [(label, capture(page, values)) for label, values in POSES]
         assert not page.evaluate('M.usingOriginal')  # Last sample has full pose motion.
+        # A compound pose applies a rotation and translation, so distances
+        # across the head must match the original at every sampled vertex.
+        assert page.evaluate('''()=>{const p=M.byId.head;
+            const x=p._rest[0],y=p._rest[1],X=p._pos[0],Y=p._pos[1];
+            for(let i=2;i<p._rest.length;i+=2){
+                const before=Math.hypot(p._rest[i]-x,p._rest[i+1]-y);
+                const after=Math.hypot(p._pos[i]-X,p._pos[i+1]-Y);
+                if(Math.abs(before-after)>.001)return false;
+            }
+            return true
+        }''')
+        new_right_up = pose_frames[-1][1]
+        sheet('right_up.jpg', [('Previous / '+bg, old_right_up[i]) for i,bg in enumerate(('white','dark'))]
+              + [('Planar / '+bg, new_right_up[i]) for i,bg in enumerate(('white','dark'))],
+              (480, 45, 875, 500), 2, 500)
         idle = capture(page, {})
         assert page.evaluate('M.usingOriginal')
         for expected, rendered in zip(originals, idle, strict=True):
@@ -161,11 +187,19 @@ def main():
         assert page.evaluate('''()=>{M.reset();M.auto.companionBlink=true;M.companionPhase=3.86;
             M._drive(.02);let closed=M.params.CompanionEyeOpen;
             M._drive(.16);return closed<.5&&M.params.CompanionEyeOpen===1&&M.params.EyeLOpen===1}''')
-        page.evaluate('M.auto.companionBlink=false; M.reset(); M.renderStill(1)')
-        motion = page.evaluate('''()=>{for(let n=1;n<=60;n++){
-            const t=n/240;M.setParams({BodyX:(.5*900*t*t)/135,AngleZ:-8*t});M._drive(1/240)}
-            M.render();return M.rig.physics.map(d=>Math.abs(M.params[d.output]))}''')
+        def drive_accessories(target):
+            return target.evaluate('''()=>{M.auto.companionBlink=false;M.reset();M.renderStill(1);
+                for(let n=1;n<=60;n++){
+                    const t=n/240;M.setParam('BodyX',(.5*900*t*t)/135);M._drive(1/240)
+                }
+                M.render();return M.rig.physics.map(d=>Math.abs(M.params[d.output]))
+            }''')
+
+        previous_motion = drive_accessories(old)
+        old_moving = canvas(old, 'white')
+        motion = drive_accessories(page)
         assert min(motion) > .1, motion
+        assert all(.4 < new / old < .6 for new, old in zip(motion, previous_motion, strict=True))
         assert not page.evaluate('M.usingOriginal')
         # Every displayed accessory mesh actually moves under a change in
         # pendulum angle, independently of the head/torso transforms.
@@ -185,7 +219,7 @@ def main():
                 effects:M.byId[d.part].effects}; M._deform(part);
             return Math.abs(part._pos[2]-part._pos[0])<.06 && part._pos[3]>part._pos[1]})''')
         settled = canvas(page, 'white')
-        sheet('ornaments.jpg', [('moving', moving), ('settled', settled)], (260, 340, 1100, 1140), 2, 630)
+        sheet('ornaments.jpg', [('Previous / moving', old_moving), ('Reduced / moving', moving), ('Settled', settled)], (260, 340, 1100, 1140), 3, 510)
         page.evaluate('M.setParams({AngleZ:0,BodyX:0}); M.renderStill(720)')
         assert page.evaluate('M.usingOriginal')
         assert not errors, errors

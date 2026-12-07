@@ -18,3 +18,11 @@ python -m http.server 8765 --bind 127.0.0.1 --directory dist
 python tests/verify_revised_base.py dist/mukachi_kachi_webcam_0.13.0.zip --chromium /usr/bin/chromium
 python tools/export_webcam.py
 ```
+
+## 0.13.2の動き
+
+頭部、髪、顔の差分と頭上の耳は、原本座標で同じ平行移動と回転を使います。上下左右の入力は最大6.5pxの移動に、かしげの入力はクマ側最大4.8度、反対側最大3度の回転に対応します。首は固定襟の近くで動きが徐々に小さくなります。
+
+揺れ量の初期値とリセット値は0.10です。イヤリング2点とタッセル7点の重力、減衰、角度上限を引き継いでいます。[描画比較](verification/repair_0.13.2/right_up.jpg) には、クマがいない側に傾けて上を向いた姿勢を、旧版と現行版で載せています。
+
+現行版を再検査する場合は、比較元に `dist/mukachi_kachi_webcam_0.13.1.zip` を指定します。

@@ -256,6 +256,17 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
             break;
           }
           case 'head3d': {
+            if (e.planar) {
+              const [c,s,tx,ty] = global.L2DGravity.planarTransform(e,P);
+              const weights = part._canonical || rest;
+              for (let i = 0; i < pos.length; i += 2) {
+                const x = pos[i], y = pos[i+1];
+                const w = weightOf(e.weight, weights[i], weights[i+1]);
+                pos[i] += (c*x-s*y+tx-x)*w;
+                pos[i+1] += (s*x+c*y+ty-y)*w;
+              }
+              break;
+            }
             // Head as an ellipsoid (Rx,Ry,Rz). Each vertex is carried by the surface point under it.
             // rigid (0..1): blend toward the linearisation (Jacobian) of the map at `anchor`, i.e. the part moves/scales/shears
             // as ONE piece instead of being warped non-linearly (what an illustrator does for eyes, hair locks, ornaments).
