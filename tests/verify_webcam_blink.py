@@ -81,9 +81,9 @@ def main():
 
     proof = ROOT / 'docs/verification/repair_0.13.3'
     proof.mkdir(parents=True, exist_ok=True)
-    sheet = Image.new('RGB', (1350, 570), 'white')
+    sheet = Image.new('RGB', (1350, 408), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
-        sheet.paste(image.resize((450, 550), Image.Resampling.LANCZOS), (i * 450, 20))
+        sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 20))
         ImageDraw.Draw(sheet).text((i * 450 + 6, 4), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
     print(f'PASS: {differences.sum()} eye pixels changed; pose and mouth held through bilateral blink and wink.')
