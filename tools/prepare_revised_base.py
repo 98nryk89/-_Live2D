@@ -100,6 +100,7 @@ def main():
     old = load(MATERIALS / 'base.png')
     revised, offsets = register(old, load(original))
     REVISED.mkdir(parents=True, exist_ok=True)
+    np.save(REVISED / 'offsets.npy', offsets)
     cv2.imwrite(str(REVISED / 'base.png'), revised)
     for role in (*EXPRESSIONS, 'clean_backing'):
         path = ALIGNED / f'{role}.png'

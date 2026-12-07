@@ -23,6 +23,13 @@
   }
   function frame(d,P){
     const pivot=parentPoint(d,P,...d.pivot),com=parentPoint(d,P,...d.com);
+    if(d.nativePivot){
+      const p0=parentPoint(d,{},...d.pivot),c0=parentPoint(d,{},...d.com);
+      for(let i=0;i<2;i++){
+        pivot[i]+=d.nativePivot[i]-p0[i];
+        com[i]+=d.nativeCom[i]-c0[i];
+      }
+    }
     return {pivot,com,angle:Math.atan2(-(com[0]-pivot[0]),com[1]-pivot[1])};
   }
   function step(s,d,P,dt){
@@ -44,7 +51,13 @@
     P[d.output]=q.theta/DEG;
   }
   function deform(part,d,P){
-    const f=frame(d,P),angle=(P[d.output]||0)*DEG-f.angle,c=Math.cos(angle),s=Math.sin(angle),[px,py]=f.pivot;
+    const f=frame(d,P),theta=P[d.output]||0;
+    // Keep the authored hanging angle at neutral. Blend back to the gravity
+    // direction over the first few degrees of movement so nothing snaps.
+    const movement=Math.max(Math.abs(theta),Math.abs(P.AngleX||0),
+      Math.abs(P.AngleY||0),Math.abs(P.AngleZ||0));
+    const rest=d.nativePivot ? frame(d,{}).angle*clamp(1-movement/4,0,1) : 0;
+    const angle=theta*DEG-f.angle+rest,c=Math.cos(angle),s=Math.sin(angle),[px,py]=f.pivot;
     for(let i=0;i<part._pos.length;i+=2){const dx=part._pos[i]-px,dy=part._pos[i+1]-py;part._pos[i]=px+dx*c-dy*s;part._pos[i+1]=py+dx*s+dy*c;}
   }
   global.L2DGravity={parentPoint,frame,step,deform};

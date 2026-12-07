@@ -76,6 +76,14 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       for (const p of rig.params) { this.params[p.id] = p.default; this.paramDefs[p.id] = p; }
       this.parts = rig.parts.slice().sort((a, b) => a.z - b.z);
       this.byId = {}; for (const p of this.parts) this.byId[p.id] = p;
+      if (rig.original) {
+        const [w, h] = rig.size;
+        this.original = {
+          tex: rig.original,
+          effects: this.byId.body.effects,
+          mesh: {verts: [0,0,w,0,0,h,w,h], uvs: [0,0,1,0,0,1,1,1], tris: [0,1,2,1,3,2]},
+        };
+      }
       this.phys = (rig.physics || []).map(d => ({ d, a: 0, av: 0, prevIn: 0, prevInV: 0 }));
       this.time = 0; this.auto = { blink: true, owlBlink: true, companionBlink:true, breath: true, idle: true, physics: true };
       this.blink = { next: 2.5, t: -1 };
@@ -95,7 +103,8 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
 
     async load() {
       const gl = this.gl;
-      await Promise.all(this.parts.map(async part => {
+      const layers = this.original ? [...this.parts, this.original] : this.parts;
+      await Promise.all(layers.map(async part => {
         const img = new Image(); img.src = this.base + part.tex;
         await img.decode();
         const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -108,6 +117,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         part._tex = tex;
         part._rest = Float32Array.from(part.mesh.verts);
+        if (part.mesh.canonical) part._canonical = Float32Array.from(part.mesh.canonical);
         part._pos = new Float32Array(part._rest.length);
         part._uv = Float32Array.from(part.mesh.uvs);
         if (part.mesh.z) { part._z = Float32Array.from(part.mesh.z); let sz = 0; for (const v of part._z) sz += v; part._zmean = sz / part._z.length; }
@@ -238,7 +248,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
                 if(state===0&&open>.33)state=1;
                 if(state===1&&open>.83)state=2;
                 this.eyeFrame[e.group]=state;
-                selected=smile?41:state<2?state:surprise?42:2;
+                selected=smile?41:state<2?state:surprise?42:this.original?-1:2;
               }else selected=surprise?42:smile?41:open>=.999?-1:Math.max(0,Math.min(39,Math.round(open*40)));
             }
             opacity*=selected===e.index?1:0;
@@ -290,8 +300,13 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
               J = [(o1[0] - o0[0]) / h, (o2[0] - o0[0]) / h, (o1[1] - o0[1]) / h, (o2[1] - o0[1]) / h];
             }
             const o = [0, 0];
+            // Carry only the existing rig's motion relative to its neutral pose.
+            // The native PNG supplies the rest position, including its authored tilt.
+            const a = (e.restRoll || 0) * DEG, rc = Math.cos(a), rs = Math.sin(a);
+            const rp = e.restRollPivot || pv2;
             for (let i = 0; i < n; i++) {
-              const x = pos[2 * i], y = pos[2 * i + 1];
+              const x = part._canonical ? part._canonical[2 * i] : pos[2 * i];
+              const y = part._canonical ? part._canonical[2 * i + 1] : pos[2 * i + 1];
               const w = weightOf(e.weight, x, y);
               if (w <= 0) continue;
               map(x, y, o, zA ? zA[i] : undefined);
@@ -301,7 +316,11 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
                 const ly = a0[3] + J[2] * (x - a0[0]) + J[3] * (y - a0[1]);
                 X += (lx - X) * rigid; Y += (ly - Y) * rigid;
               }
-              pos[2 * i] = x + (X - x) * w; pos[2 * i + 1] = y + (Y - y) * w;
+              const rx = x - rp[0], ry = y - rp[1];
+              const neutralX = part._canonical ? rp[0] + rx * rc - ry * rs : x;
+              const neutralY = part._canonical ? rp[1] + rx * rs + ry * rc : y;
+              pos[2 * i] += (X - neutralX) * w;
+              pos[2 * i + 1] += (Y - neutralY) * w;
             }
             break;
           }
@@ -376,8 +395,17 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       // image px -> clip space
       gl.uniform2f(this.loc.uScale, 2 * s / cw, 2 * s / ch);
       gl.uniform2f(this.loc.uOff, (2 * (ox - view[0] * s)) / cw - 1, (2 * (oy - view[1] * s)) / ch - 1);
-      for (const part of this.parts) this._deform(part);
+      const useOriginal = this.original && !this.wire &&
+        ['AngleX','AngleY','AngleZ'].every(id => Math.abs(this.params[id] || 0) < .001) &&
+        this.phys.every(({d}) => Math.abs(this.params[d.output] || 0) < .001);
+      this.usingOriginal = Boolean(useOriginal);
+      if (useOriginal) {
+        this._deform(this.original);
+        this._drawPart(this.original, 0);
+      }
       for (const part of this.parts) {
+        if (useOriginal && part.effects?.[0]?.type !== 'feature') continue;
+        this._deform(part);
         if (part.maskOnly || part._opacity <= 0.001) continue;
         if (part.clip && this.byId[part.clip]) {
           gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT);

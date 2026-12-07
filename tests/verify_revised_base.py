@@ -1,5 +1,6 @@
 """Render the standalone build over loopback and audit the approved rig."""
 import argparse
+import base64
 import io
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ from playwright.sync_api import sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROOF = ROOT / 'docs/verification/repair_0.13.0'
+PROOF = ROOT / 'docs/verification/repair_0.13.1'
 VIEWER = ROOT / 'dist/mukachi_kachi_webcam.html'
 NAMES = ('neutral', 'half blink', 'closed blink', 'mouth A', 'mouth I', 'mouth E',
          'smile', 'surprise', 'bear blink')
@@ -59,26 +60,37 @@ def main():
         old_viewer.write_bytes(archive.read(next(n for n in archive.namelist() if n.endswith('.html'))))
     baseline = rig(old_viewer.read_text())
     current = rig(VIEWER.read_text())
+    def without_native(definition):
+        return {k: v for k, v in definition.items() if k not in ('nativePivot', 'nativeCom')}
+
     assert baseline['params'] == current['params']
-    assert baseline['physics'] == current['physics']
+    assert baseline['physics'] == [without_native(d) for d in current['physics']]
     for old, new in zip(baseline['parts'], current['parts'], strict=True):
-        assert (old['id'], old['effects'], old['z']) == (new['id'], new['effects'], new['z'])
-        assert old['tex'] != new['tex'], new['id']
-    out = ROOT / 'projects/mukachi_kachi/out'
-    base = np.asarray(Image.open(out.parent / 'aligned_revised/base.png'))
-    bear = np.asarray(Image.open(out / 'companion.png'))
-    head = np.asarray(Image.open(out / 'head.png'))
-    for x0, y0, x1, y1 in [(425, 365, 478, 393), (476, 342, 525, 383)]:
-        pixels = np.s_[y0:y1, x0:x1]
-        owned = bear[pixels][:, :, 3] > 0
-        assert np.count_nonzero(owned) > 100
-        assert np.array_equal(bear[pixels][owned], base[pixels][owned])
-        assert not np.any(head[pixels][:, :, 3][owned])
-    neck = np.asarray(Image.open(out / 'neck.png'))
-    visible_neck = (np.asarray(Image.open(out.parent / 'v_neck_visible_mask.png')) > 0)
-    hidden_seam = (np.asarray(Image.open(out.parent / 'v_neck_occluded_repair_mask.png')) > 0)
-    preserved = visible_neck & ~hidden_seam
-    assert np.array_equal(neck[preserved], base[preserved])
+        effects = [dict(e, definition=without_native(e['definition']))
+                   if e['type'] == 'gravity-pendulum' else e for e in new['effects']]
+        assert (old['id'], old['effects'], old['z']) == (new['id'], effects, new['z'])
+
+    original_path = ROOT / 'character_materials/mukachi_kachi/base_revised.png'
+    assert base64.b64decode(current['original'].split(',', 1)[1]) == original_path.read_bytes()
+    source = Image.open(original_path).convert('RGBA')
+    native = np.asarray(source)
+    native_parts = {p['id']: p for p in current['parts']}
+    for part_id, minimum in [('body', .94), ('head', .96), ('companion', .99),
+                             ('head_ear_left', .99), ('head_ear_right', .99)]:
+        part = native_parts[part_id]
+        raw = base64.b64decode(part['tex'].split(',', 1)[1])
+        layer = np.asarray(Image.open(io.BytesIO(raw)).convert('RGBA'))
+        h, w = layer.shape[:2]
+        mesh = part['mesh']
+        x, y = np.rint(np.array(mesh['verts'][:2]) - np.array(mesh['uvs'][:2]) * [w, h]).astype(int)
+        matching = np.all(layer == native[y:y+h, x:x+w], axis=2)
+        ratio = matching[layer[:, :, 3] > 220].mean()
+        assert ratio >= minimum, (part_id, ratio)
+    originals = []
+    for background in ('white', '#262333'):
+        composite = Image.new('RGBA', source.size, background)
+        composite.alpha_composite(source)
+        originals.append(composite.convert('RGB'))
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=args.chromium,
@@ -115,13 +127,22 @@ def main():
             return M.params.AccessoryGain===.2}''')
         old_frames = capture(old, {})
         pose_frames = [(label, capture(page, values)) for label, values in POSES]
-        sheet('poses.jpg', [('0.12.2 '+bg, old_frames[i]) for i, bg in enumerate(('white', 'dark'))]
+        assert not page.evaluate('M.usingOriginal')  # Last sample has full pose motion.
+        idle = capture(page, {})
+        assert page.evaluate('M.usingOriginal')
+        for expected, rendered in zip(originals, idle, strict=True):
+            diff = np.abs(np.asarray(expected, dtype=np.int16) - np.asarray(rendered, dtype=np.int16))
+            assert diff.max() <= 2, (diff.max(), np.mean(diff))
+        sheet('original.jpg', [('Original PNG / white', originals[0]), ('Webcam / white', idle[0]),
+                               ('Original PNG / dark', originals[1]), ('Webcam / dark', idle[1])],
+              (0, 0, 1350, 1165), 2, 600)
+        sheet('poses.jpg', [('previous '+bg, old_frames[i]) for i, bg in enumerate(('white', 'dark'))]
               + [(label+' '+bg, frames[i]) for label, frames in pose_frames
                  for i, bg in enumerate(('white', 'dark'))], (60, 0, 1350, 1165), 4, 390)
         sheet('details.jpg', [(label+' '+bg, frames[i]) for label, frames in pose_frames
                               for i, bg in enumerate(('white', 'dark'))], (345, 80, 850, 560), 2, 550)
 
-        views = [('0.12.2 front', old_frames[0])]
+        views = [('previous front', old_frames[0])]
         expected_mouths = ['','', '', 'mouth_0_32', 'mouth_1_32', 'mouth_2_32',
                            'mouth_smile', 'mouth_surprise', '']
         for label, values, mouth in zip(NAMES, EXPRESSIONS, expected_mouths, strict=True):
@@ -132,8 +153,8 @@ def main():
             if label in ('neutral', 'half blink', 'closed blink', 'smile', 'surprise'):
                 suffix = {'neutral': '2', 'half blink': '1', 'closed blink': '0',
                           'smile': 'smile', 'surprise': 'surprise'}[label]
-                assert {n for n in active if n.startswith('eye_')} == {
-                    f'eye_left_{suffix}', f'eye_right_{suffix}'}
+                wanted = set() if label == 'neutral' else {f'eye_left_{suffix}', f'eye_right_{suffix}'}
+                assert {n for n in active if n.startswith('eye_')} == wanted
             if label in ('smile', 'bear blink'):
                 assert {'companion_eye_left_closed', 'companion_eye_right_closed'} <= set(active)
         sheet('expressions.jpg', views, (408, 232, 810, 448), 4, 430)
@@ -144,20 +165,33 @@ def main():
         motion = page.evaluate('''()=>{for(let n=1;n<=60;n++){
             const t=n/240;M.setParams({BodyX:(.5*900*t*t)/135,AngleZ:-8*t});M._drive(1/240)}
             M.render();return M.rig.physics.map(d=>Math.abs(M.params[d.output]))}''')
-        assert min(motion) > .1
+        assert min(motion) > .1, motion
+        assert not page.evaluate('M.usingOriginal')
+        # Every displayed accessory mesh actually moves under a change in
+        # pendulum angle, independently of the head/torso transforms.
+        assert page.evaluate('''()=>M.rig.physics.every(d=>{
+            const part=M.byId[d.part],p=M.params[d.output];
+            M._deform(part);const moving=part._pos.slice();
+            M.params[d.output]=0;M._deform(part);M.params[d.output]=p;
+            return moving.some((value,i)=>Math.abs(value-part._pos[i])>.02)
+        })''')
+        page.evaluate('M.renderStill()')
         moving = canvas(page, 'white')
-        page.evaluate('M.renderStill(720)')
+        page.evaluate('M.setParam("AngleZ",5); M.renderStill(720)')
         # Compare the deformed attachment and centre directly in render space.
         assert page.evaluate('''()=>M.rig.physics.every(d=>{
-            const part={_rest:new Float32Array([...d.pivot,...d.com]),_pos:new Float32Array(4),
+            const part={_rest:new Float32Array([...d.nativePivot,...d.nativeCom]),
+                _canonical:new Float32Array([...d.pivot,...d.com]),_pos:new Float32Array(4),
                 effects:M.byId[d.part].effects}; M._deform(part);
             return Math.abs(part._pos[2]-part._pos[0])<.06 && part._pos[3]>part._pos[1]})''')
         settled = canvas(page, 'white')
         sheet('ornaments.jpg', [('moving', moving), ('settled', settled)], (260, 340, 1100, 1140), 2, 630)
+        page.evaluate('M.setParams({AngleZ:0,BodyX:0}); M.renderStill(720)')
+        assert page.evaluate('M.usingOriginal')
         assert not errors, errors
         browser.close()
     old_viewer.unlink()
-    print('PASS: rig and physics, bear ownership, all rendered poses and expressions, reset and pendulum')
+    print('PASS: native source pixels, neutral PNG render, poses, expressions, reset and nine pendulums')
 
 
 if __name__ == '__main__':

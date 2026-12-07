@@ -99,3 +99,7 @@ Vの91f240fと承認Webカメラ6a5e70aの首/頭テンプレート一致を確�
 ## 現在の配布版 0.13.0
 
 新ベースの原本は `character_materials/mukachi_kachi/base_revised.png`。旧原本と提供差分を保護する。旧版の配布と履歴は引継ぎ元にある。READMEの順に登録と色移植を行い、現行の描画検査は `tests/verify_revised_base.py` を使う。詳細は `docs/webcam-revised-base.md`。
+
+## 現在の配布版 0.13.1
+
+添付PNGを静止時の表示原本とする。リグへの位置合わせはパーツ境界と差分を移すために用い、静止時の絵には適用しない。動作中は原本座標のパーツに既存リグの変位を適用する。詳細は `docs/webcam-native-artwork.md`。
