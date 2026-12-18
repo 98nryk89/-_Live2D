@@ -68,7 +68,11 @@
       if(policy?.allowsFeature&&!policy.allowsFeature('camera'))throw contextError('このプレビュー画面ではカメラが許可されていません。チャット内ではなく、ChromeでHTMLを直接開いてください。');
       onStatus('カメラを起動中…');
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+        const camera = this.opts.deviceId
+          ? { deviceId: { exact: this.opts.deviceId } } : { facingMode: 'user' };
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {width: 640, height: 480, ...camera}, audio: false
+        });
         video.srcObject = stream;this.video=video;await video.play();
       }catch(error){error.cameraStage='camera';throw error}
       onStatus('カメラを取得しました。顔追跡を読み込み中…');

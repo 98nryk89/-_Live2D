@@ -16,7 +16,26 @@ def main():
         page = browser.new_page(viewport={'width': 1350, 'height': 1165})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script('''Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{
+            value:async()=>[{kind:'videoinput',deviceId:'usb',label:'USB Camera'}]
+        })''')
         page.goto('http://127.0.0.1:8765/mukachi_kachi_webcam.html?still=1')
+        page.wait_for_function('window.READY===true')
+        page.wait_for_function("document.querySelector('#camera_device option[value=usb]')")
+        page.select_option('#camera_device','usb')
+        page.click('#refresh_cameras')
+        assert page.input_value('#camera_device') == 'usb'
+        page.evaluate('''()=>{
+            L2DTracker.prototype.start=async function(){this.running=true;window.cameraChoice=this.opts.deviceId};
+            L2DTracker.prototype.calibrate=function(){window.calibrationShortcut=true};
+        }''')
+        page.click('#cam')
+        page.wait_for_function("window.cameraChoice==='usb'")
+        page.keyboard.press('c')
+        assert page.evaluate('window.calibrationShortcut')
+        page.click('#cam')
+        # Reload to use the actual calibration and tracking functions below.
+        page.reload()
         page.wait_for_function('window.READY===true')
         page.add_style_tag(content='html,body,#stage{background:white!important}'
                            '#app{display:block}#panel,#msg{display:none}'
@@ -49,6 +68,10 @@ def main():
             return Image.open(io.BytesIO(page.locator('#c').screenshot())).convert('RGB')
 
         neutral = capture()
+        original = Image.open(ROOT/'character_materials/mukachi_kachi/base_front.png').convert('RGBA')
+        expected = Image.new('RGBA', original.size, 'white')
+        expected.alpha_composite(original)
+        assert np.abs(np.asarray(expected.convert('RGB'),dtype=np.int16)-np.asarray(neutral)).max() <= 2
         before = page.evaluate('motion()')
         page.evaluate('feed(66,.35,.85,0,0,.35,{},.12)')
         assert page.evaluate('motion()') == before
@@ -95,9 +118,15 @@ def main():
         page.evaluate('feed(99,0,0,.075,.07);feed(132,0,0,.08,.07);feed(165,0,0,.085,.07);feed(198,0,.65,.09,.07);feed(231,0,.65,.095,.07)')
         assert page.evaluate('M.params.MouthOpen>.3 && M.params.EyeLOpen>.83')
         moving_after = capture()
+        page.evaluate('M.reset()')
+        levels = []
+        for amount in (1,.9,.75,.6,.45,.3,.15,0):
+            page.evaluate('value=>{M.setParams({EyeLOpen:value,EyeROpen:value});M.renderStill()}',amount)
+            levels.append(capture().crop((550,270,810,347)))
+        assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.13.4'
+    proof = ROOT / 'docs/verification/repair_0.14.0'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
@@ -108,6 +137,10 @@ def main():
         sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 428))
         ImageDraw.Draw(sheet).text((i * 450 + 6, 412), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
+    eye_sheet = Image.new('RGB',(780,8*231),'white')
+    for row, frame in enumerate(levels):
+        eye_sheet.paste(frame.resize((780,231),Image.Resampling.LANCZOS),(0,row*231))
+    eye_sheet.save(proof/'eyelids.jpg',quality=95)
     print(f'PASS: {differences.sum()} eye pixels changed; translation matches the open-eye path on both axes while blinking.')
 
 

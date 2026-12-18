@@ -30,12 +30,12 @@
       ],
       "planar": {
         "pivot": [
-          690.5160522460938,
-          476.33843994140625
+          685.4699096679688,
+          481.87835693359375
         ],
         "extraPivot": [
-          689.2762451171875,
-          447.66314697265625
+          684.210693359375,
+          455.6067199707031
         ],
         "rollGain": 0.6,
         "xPerDegree": 0.65,
@@ -112,12 +112,12 @@
     },
     "planar": {
       "pivot": [
-        690.5160522460938,
-        476.33843994140625
+        685.4699096679688,
+        481.87835693359375
       ],
       "extraPivot": [
-        689.2762451171875,
-        447.66314697265625
+        684.210693359375,
+        455.6067199707031
       ],
       "rollGain": 0.6,
       "xPerDegree": 0.65,
@@ -130,19 +130,19 @@
   ],
   "independent_hair_physics": false,
   "hidden_region_backing": {
-    "eyes": "approved sheet, three registered colour-adapted drawings",
+    "eyes": "native eye mask; authored half and closed poses",
     "mouth": "neutral lip erased only",
     "accessories": "supplied clean backing beneath isolated ornaments"
   },
   "mouth_steps": 32,
-  "eyes": "three approved drawings, no local warps or synthetic intermediate frames",
+  "eyes": "native open pose and 20 interpolated eye-only frames",
   "accessory_physics": {
     "mode": "gravity-pendulum",
     "gravity_axis": "+Y",
     "gravity": 2200,
     "damping_ratio": 0.24,
     "limits_degrees": 65,
-    "motion_gain_default": 0.2
+    "motion_gain_default": 0.1
   },
   "accessories": [
     "earring_red",

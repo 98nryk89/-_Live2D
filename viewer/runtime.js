@@ -241,7 +241,10 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
             else if(e.group==='companion')selected=smile||(P.CompanionEyeOpen??1)<.5?1:-1;
             else {
               const open=P[e.group==='left'?'EyeROpen':'EyeLOpen'];
-              if(this.rig.eyeMode==='authored-three-poses'){
+              if(this.rig.eyeMode==='native-blink'){
+                const level=Math.round(clamp(open,0,1)*this.rig.blinkSteps);
+                selected=smile?41:level<this.rig.blinkSteps?level:surprise?42:-1;
+              }else if(this.rig.eyeMode==='authored-three-poses'){
                 let state=this.eyeFrame[e.group]??2;
                 if(state===2&&open<.67)state=1;
                 if(state===1&&open<.17)state=0;

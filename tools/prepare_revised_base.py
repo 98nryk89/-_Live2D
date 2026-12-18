@@ -96,7 +96,7 @@ def adapt_paint(source, old, revised, backing=False):
 
 
 def main():
-    original = MATERIALS / 'base_revised.png'
+    original = MATERIALS / 'base_front.png'
     old = load(MATERIALS / 'base.png')
     revised, offsets = register(old, load(original))
     REVISED.mkdir(parents=True, exist_ok=True)

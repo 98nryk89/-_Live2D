@@ -36,10 +36,10 @@ def split_original_neck(original,clean,segmentation):
  # Source collar is foreground; the original outline remains in front of the neck overlap.
  # V also supplies hidden costume backing: extend only the original collar lining behind gaps.
  backing=np.zeros_like(original)
- for box,poly in [((616,438,629,450),[[617,428],[628,422],[638,430],[641,451],[628,458],[617,448]]),((750,438,760,450),[[743,427],[754,422],[764,430],[764,449],[750,458],[741,450]])]:
+ for box,poly in [((608,435,632,460),[[617,428],[628,422],[638,430],[641,451],[628,458],[617,448]]),((746,435,769,460),[[743,427],[754,422],[764,430],[764,449],[750,458],[741,450]])]:
   x0,y0,x1,y1=box;seed=np.zeros((H,W),bool);seed[y0:y1,x0:x1]=True
   b,g,r=[original[:,:,i].astype(float) for i in range(3)]
-  seed&=(np.abs(b-g)<12)&(r-g<65)&(r-g>12)&(g>90)&(g<210)&(original[:,:,3]>200)
+  seed&=(np.abs(b-g)<22)&(r-g<65)&(r-g>6)&(g>90)&(g<235)&(original[:,:,3]>200)
   assert seed.sum()>10
   _,idx=distance_transform_edt(~seed,return_indices=True);fill=original[idx[0],idx[1],:3];mask=np.zeros((H,W),np.uint8);cv2.fillPoly(mask,[np.array(poly,np.int32)],255)
   backing[mask>0,:3]=fill[mask>0];backing[:,:,3]=np.maximum(backing[:,:,3],mask)
@@ -51,5 +51,5 @@ def split_original_neck(original,clean,segmentation):
  # Expose exact-pixel preservation in the source-visible throat, away from the hidden jaw seam.
  preserved=visible&~duplicate&~collar_overlap
  assert np.array_equal(neck[preserved,:3],original[preserved,:3])
- (P/'v_neck_materials.json').write_text(json.dumps({'source':'character_materials/mukachi_kachi/base_revised.png','source_sha256':hashlib.sha256((R/'character_materials/mukachi_kachi/base_revised.png').read_bytes()).hexdigest(),'source_neck_pixels_preserved':int(preserved.sum()),'neck_texture':'original RGB, including contour and shading','underjaw_backing':'same-image neck skin copied only into the occluded duplicate jaw stroke','collar_overlap':'same-image skin beneath foreground collar; collar stroke retained in foreground','collar_backing':'original lining sampled into small hidden side regions behind the neck','generated_neck_layers_used':[],'reference':'98nryk89/V @91f240f75a437830697126397fce60a8202b6b16 tools/refine_face.py and neck rig'},ensure_ascii=False,indent=2))
+ (P/'v_neck_materials.json').write_text(json.dumps({'source':'character_materials/mukachi_kachi/base_front.png','source_sha256':hashlib.sha256((R/'character_materials/mukachi_kachi/base_front.png').read_bytes()).hexdigest(),'source_neck_pixels_preserved':int(preserved.sum()),'neck_texture':'original RGB, including contour and shading','underjaw_backing':'same-image neck skin copied only into the occluded duplicate jaw stroke','collar_overlap':'same-image skin beneath foreground collar; collar stroke retained in foreground','collar_backing':'original lining sampled into small hidden side regions behind the neck','generated_neck_layers_used':[],'reference':'98nryk89/V @91f240f75a437830697126397fce60a8202b6b16 tools/refine_face.py and neck rig'},ensure_ascii=False,indent=2))
  return output

@@ -1,25 +1,25 @@
 {
-  "base_axis_degrees_image": -6.952957468173915,
+  "base_axis_degrees_image": -6.766174822553061,
   "roles": {
     "mouth_a": {
       "source_axis": 0.0,
-      "target_axis": -6.952957468173915
+      "target_axis": -6.766174822553061
     },
     "mouth_i": {
       "source_axis": -6.34019174590991,
-      "target_axis": -6.952957468173915
+      "target_axis": -6.766174822553061
     },
     "mouth_e": {
-      "source_axis": -4.84400037508068,
-      "target_axis": -6.952957468173915
+      "source_axis": -4.289153328819018,
+      "target_axis": -6.766174822553061
     },
     "smile": {
       "source_axis": -5.61758059012683,
-      "target_axis": -6.952957468173915
+      "target_axis": -6.766174822553061
     },
     "surprise": {
-      "source_axis": -4.635307179687629,
-      "target_axis": -6.952957468173915
+      "source_axis": -5.624901595867527,
+      "target_axis": -6.766174822553061
     }
   }
 }

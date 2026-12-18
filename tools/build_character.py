@@ -7,13 +7,14 @@ import cv2,numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from native_artwork import NativeArtwork
 from character_features import mouth_sprites,mouth_axes
-from character_blinks import authored_eye_sprites
+from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS
+from live2d_ai.build import make_mesh
 from character_accessories import split_accessories
 from character_v_neck import split_original_neck
 from character_segmentation import segmentation_masks
 ROOT=Path(__file__).resolve().parents[1];P=ROOT/'projects/mukachi_kachi';OUT=P/'out';OUT.mkdir(exist_ok=True)
 images={p.stem:cv2.imread(str(p),-1) for p in (P/'aligned_revised').glob('*.png')};base=images['base'];H,W=base.shape[:2]
-original_path=ROOT/'character_materials/mukachi_kachi/base_revised.png'
+original_path=ROOT/'character_materials/mukachi_kachi/base_front.png'
 artwork=NativeArtwork(cv2.imread(str(original_path),-1),base,np.load(P/'aligned_revised/offsets.npy'))
 shutil.copyfile(original_path,OUT/'original.png')
 v_reference=json.loads((ROOT/'reference_sources/v_completed_neck.json').read_text())
@@ -28,11 +29,15 @@ parts=[]
 segmentation=segmentation_masks(base)
 for name,mask in segmentation.items():cv2.imwrite(str(P/(name+'_foreground_mask.png')),mask)
 backed,accessories=split_accessories(base,P,clean=images['clean_backing'])
-def part(pid,im,x,y,selector=None):
+def part(pid,im,x,y,selector=None,native_coords=False):
  tex=pid+'.png'
  step=6 if pid=='neck' else 4 if pid=='head' else 12
  preserve=selector is None and pid not in {'collar_backing','hair_behind_companion','hair_behind_head_ears'}
- native,mesh=artwork.cutout(im,x,y,step,preserve)
+ if native_coords:
+  native=im
+  mesh=make_mesh(im[:,:,3]/255,x,y,step)
+ else:
+  native,mesh=artwork.cutout(im,x,y,step,preserve)
  cv2.imwrite(str(OUT/tex),native)
  es=copy.deepcopy(effects)
  if selector:es.insert(0,{'type':'feature','group':selector[0],'index':selector[1]})
@@ -69,11 +74,14 @@ def patch(role,box,feather=7,warp=None,opaque_core=False):
  a=np.clip((1-radius)*min(rx,ry)/feather,0,1)
  im[:,:,3]=np.rint((255 if opaque_core else im[:,:,3])*a).astype(np.uint8)
  return im
-# Approved drawings only: closed, half-open, open. No generated intermediate poses.
+# Eye-only layers in the native coordinates of the frontal artwork.
 for eye in ['left','right']:
- sprites,box,_=authored_eye_sprites(images,eye)
- for level,sprite in enumerate(sprites):part('eye_'+eye+'_'+str(level),sprite,box[0],box[1],(eye,level))
- for role,index in [('smile',41),('surprise',42)]:part('eye_'+eye+'_'+role,patch(role,box),box[0],box[1],(eye,index))
+ sprites,box=blink_sprites(images,artwork,eye)
+ for level,sprite in enumerate(sprites):
+  part('eye_'+eye+'_'+str(level),sprite,box[0],box[1],(eye,level),native_coords=True)
+ for role,index in [('smile',41),('surprise',42)]:
+  paint,mask,box=native_eye(images,artwork,eye,role)
+  part('eye_'+eye+'_'+role,eye_sprite(paint,mask),box[0],box[1],(eye,index),native_coords=True)
 mouths,box,mouth_bounds=mouth_sprites(images,levels=32)
 for form,role in enumerate(['mouth_a','mouth_i','mouth_e']):
  for level in range(1,33):part(f'mouth_{form}_{level}',mouths[(role,level)],box[0],box[1],('mouth',form*32+level))
@@ -115,7 +123,7 @@ for id,label in [('Smile','笑顔'),('Surprise','驚き')]:param(id,0,1,0,label,
 param('CompanionEyeOpen',0,1,1,'熊の目');params[-1]['hidden']=True
 param('AccessoryGain',0,2,.10,'アクセサリーの揺れ量')
 for d in physics:params.append({'id':d['output'],'min':-65,'max':65,'default':0,'hidden':True})
-rig={'version':1,'name':'無価値価値','modelId':'mukachi_kachi','size':[W,H],'view':[-210,-115,1770,1400],'params':params,'parts':parts,'physics':physics,'eyeMode':'authored-three-poses','original':'original.png'}
+rig={'version':1,'name':'無価値価値','modelId':'mukachi_kachi','size':[W,H],'view':[-210,-115,1770,1400],'params':params,'parts':parts,'physics':physics,'eyeMode':'native-blink','blinkSteps':BLINK_STEPS,'original':'original.png'}
 (OUT/'rig.json').write_text(json.dumps(rig,ensure_ascii=False,separators=(',',':')))
-(P/'rig_spec.json').write_text(json.dumps({'method':'original painted neck; completed V head/neck/body layout','neck_connection':{'mesh':'neck','effect':neck_effect,'depth':float(neck_depth),'step':6,'reference':'reference_sources/v_completed_neck.json','materials':'projects/mukachi_kachi/v_neck_materials.json'},'companion_blink':{'period_seconds':4,'closed_eyes_source':'smile','independent':True},'head':head,'body_motion_px':[135,70],'independent_hair_physics':False,'hidden_region_backing':{'eyes':'approved sheet, three registered colour-adapted drawings','mouth':'neutral lip erased only','accessories':'supplied clean backing beneath isolated ornaments'},'mouth_steps':32,'eyes':'three approved drawings, no local warps or synthetic intermediate frames','accessory_physics':{'mode':'gravity-pendulum','gravity_axis':'+Y','gravity':2200,'damping_ratio':.24,'limits_degrees':65,'motion_gain_default':.20},'accessories':[a[0] for a in accessories],'limitations':['Original neck pixels preserved; V-style weighting; appearance requires review; long hidden hair not reconstructed','Input closed-mouth misclassification remains an unverified baseline issue','Source silhouette colour fringe retained; local hidden ornament backing reconstructed']},ensure_ascii=False,indent=2))
-print('built',len(parts),'mesh layers; source SHA',hashlib.sha256((ROOT/'character_materials/mukachi_kachi/base_revised.png').read_bytes()).hexdigest())
+(P/'rig_spec.json').write_text(json.dumps({'method':'original painted neck; completed V head/neck/body layout','neck_connection':{'mesh':'neck','effect':neck_effect,'depth':float(neck_depth),'step':6,'reference':'reference_sources/v_completed_neck.json','materials':'projects/mukachi_kachi/v_neck_materials.json'},'companion_blink':{'period_seconds':4,'closed_eyes_source':'smile','independent':True},'head':head,'body_motion_px':[135,70],'independent_hair_physics':False,'hidden_region_backing':{'eyes':'native eye mask; authored half and closed poses','mouth':'neutral lip erased only','accessories':'supplied clean backing beneath isolated ornaments'},'mouth_steps':32,'eyes':'native open pose and 20 interpolated eye-only frames','accessory_physics':{'mode':'gravity-pendulum','gravity_axis':'+Y','gravity':2200,'damping_ratio':.24,'limits_degrees':65,'motion_gain_default':.10},'accessories':[a[0] for a in accessories],'limitations':['Original neck pixels preserved; V-style weighting; appearance requires review; long hidden hair not reconstructed','Input closed-mouth misclassification remains an unverified baseline issue','Source silhouette colour fringe retained; local hidden ornament backing reconstructed']},ensure_ascii=False,indent=2))
+print('built',len(parts),'mesh layers; source SHA',hashlib.sha256((ROOT/'character_materials/mukachi_kachi/base_front.png').read_bytes()).hexdigest())
