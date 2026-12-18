@@ -1,5 +1,6 @@
 """Drive the standalone webcam build with recorded-style detector responses."""
 import io
+import base64
 import os
 from pathlib import Path
 
@@ -81,9 +82,33 @@ def main():
         assert page.evaluate('motion()') == before
         assert page.evaluate('M.params.EyeLOpen<.17 && M.params.EyeROpen<.17 && M.usingOriginal')
         closed = capture()
+        # Exercise final composite ordering. Disable only the foreground
+        # draw, then check that restoring it recovers the original strand.
+        page.evaluate('''()=>{for(const side of ['left','right'])
+            M.byId['forelock_'+side].foregroundFor='hidden'; M.renderStill()}''')
+        without_forelocks = capture()
+        page.evaluate('''()=>{for(const side of ['left','right'])
+            M.byId['forelock_'+side].foregroundFor=side; M.renderStill()}''')
+        for side in ('left','right'):
+            part = page.evaluate("side=>{const p=M.byId['forelock_'+side];return {tex:p.tex,mesh:p.mesh}}",side)
+            texture = Image.open(io.BytesIO(base64.b64decode(part['tex'].split(',',1)[1]))).convert('RGBA')
+            w,h = texture.size
+            x,y = np.rint(np.asarray(part['mesh']['verts'][:2]) -
+                          np.asarray(part['mesh']['uvs'][:2])*[w,h]).astype(int)
+            area = np.s_[y:y+h,x:x+w]
+            solid = np.asarray(texture)[:,:,3]>=250
+            recovered = np.max(np.abs(np.asarray(neutral,dtype=np.int16)[area] -
+                                      np.asarray(closed,dtype=np.int16)[area]),axis=2)
+            overwritten = np.max(np.abs(np.asarray(neutral,dtype=np.int16)[area] -
+                                        np.asarray(without_forelocks,dtype=np.int16)[area]),axis=2)
+            assert np.any(solid & (overwritten>8)), side
+            assert np.quantile(recovered[solid],.98)<=3, (side,np.quantile(recovered[solid],[.5,.95,.98,1]))
+            affected = solid & (overwritten>8)
+            assert np.mean(recovered[affected] < overwritten[affected]) > .97, side
+
         differences = np.any(np.asarray(neutral) != np.asarray(closed), axis=2)
         eye_pixels = np.zeros(differences.shape, dtype=bool)
-        eye_pixels[245:360, 545:820] = True
+        eye_pixels[245:360, 545:824] = True
         assert differences.any() and not np.any(differences & ~eye_pixels)
         page.evaluate('feed(165,.09,.8,0,0,.09,{},.1);feed(198,0,.8,0,0,0,{},.1);feed(231,0,.8,0,0,0,{},.1)')
         assert page.evaluate('motion()') == before
@@ -157,7 +182,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.6'
+    proof = ROOT / 'docs/verification/repair_0.14.7'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
@@ -168,6 +193,12 @@ def main():
         sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 428))
         ImageDraw.Draw(sheet).text((i * 450 + 6, 412), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
+    locks = Image.new('RGB',(780,3*240),'white')
+    for row,(label,frame) in enumerate([('Open',neutral),('Closed / eyelids only',without_forelocks),
+                                       ('Closed / foreground hair restored',closed)]):
+        ImageDraw.Draw(locks).text((8,row*240+4),label,fill='black')
+        locks.paste(frame.crop((550,274,810,346)).resize((780,216)),(0,row*240+22))
+    locks.save(proof/'forelocks.jpg',quality=96)
     eye_sheet = Image.new('RGB',(780,8*231),'white')
     for row, frame in enumerate(levels):
         eye_sheet.paste(frame.resize((780,231),Image.Resampling.LANCZOS),(0,row*231))

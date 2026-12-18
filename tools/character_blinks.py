@@ -24,17 +24,24 @@ HAIR = {
     'right': [[(752,286),(759,286),(761,292),(758,293)],
               [(695,285),(705,292),(715,301),(714,305),(704,302)]],
 }
-# Visible locks traced from base_front. The lower points stop at the lash;
-# the mask never cuts a gap through the long front and outer locks.
-FIXED_HAIR = {
-    'left': [[(567,282),(588,282),(588,292),(583,299),(579,300),
-              (573,305),(568,307),(565,308)],
-             [(595,282),(603,283),(602,291),(599,295),(596,295),(595,293)]],
-    'right': [[(694,281),(700,285),(707,292),(716,298),(715,302),(709,304),
-               (701,300),(696,295)],
-              [(750,282),(755,283),(761,291),(764,295),(762,296),(758,293)],
-              [(793,282),(810,282),(810,312),(802,309),(798,305),
-               (799,301),(798,297)]],
+# These contours follow the strands on the frontal PNG where they cross
+# the eyelash. The outer strokes of the eyelash belong to the moving eye.
+FOREGROUND_HAIR = {
+    'left': [
+        [(559,279),(567,279),(569,287),(572,295),(575,301),(574,305),
+         (573,309),(577,313),(584,317),(588,324),(593,334),(589,339),
+         (557,339),(557,279)],
+        [(595,280),(603,280),(603,290),(601,296),(600,298),(598,298),
+         (599,293),(598,287)],
+    ],
+    'right': [
+        [(794,279),(819,279),(819,340),(772,340),(779,333),(784,324),
+         (788,317),(793,312),(800,308),(798,306),(798,300),(798,292)],
+        [(749,280),(758,280),(762,288),(765,295),(766,297),(765,298),
+         (763,297),(759,293),(754,287)],
+        [(695,280),(703,284),(711,291),(718,297),(716,301),(709,298),
+         (701,294),(695,290)],
+    ],
 }
 # Full extent of the old open lash, including the inner and outer tips.
 OPEN_LASH = {
@@ -154,13 +161,6 @@ def blink_sprites(images, artwork, eye):
             erase = cv2.dilate(shadow.astype(np.uint8),np.ones((3,3),np.uint8))
             paint = cv2.inpaint(paint,erase,3,cv2.INPAINT_TELEA)
         artwork_poses.append((warp_lid(paint,source_lid,lid),lid))
-    protected = np.zeros(mask.shape,np.uint8)
-    x0,y0 = box[:2]
-    for strand in FIXED_HAIR[eye]:
-        cv2.fillPoly(protected,[np.asarray(strand,np.int32)-[x0,y0]],255)
-    # This foreground coverage is applied after all other eye mask changes.
-    hair = cv2.GaussianBlur(protected,(5,5),.8)/255
-    mask *= 1-hair
     original = artwork.original[box[1]:box[3],box[0]:box[2],:3]
     # Align lid strokes before blending each pair; all three supplied
     # intermediate drawings are complete keyframes in the resulting strip.
@@ -179,3 +179,18 @@ def blink_sprites(images, artwork, eye):
                 paint = cv2.addWeighted(paint,1-amount**3,original,amount**3,0)
             frames.append(eye_sprite(paint,mask))
     return frames,box
+
+
+def foreground_hair(artwork, eye):
+    # Separate, unwarped foreground. Blinks and expression overlays can
+    # repaint the skin underneath while these pixels follow the head.
+    polygons = FOREGROUND_HAIR[eye]
+    points = np.asarray([point for polygon in polygons for point in polygon],np.int32)
+    x,y,w,h = cv2.boundingRect(points)
+    matte = np.zeros((h+4,w+4),np.uint8)
+    x,y = x-2,y-2
+    for polygon in polygons:
+        cv2.fillPoly(matte,[np.asarray(polygon,np.int32)-[x,y]],255)
+    sprite = artwork.original[y:y+h+4,x:x+w+4].copy()
+    sprite[:,:,3] = np.minimum(sprite[:,:,3],cv2.GaussianBlur(matte,(3,3),.55))
+    return sprite,x,y

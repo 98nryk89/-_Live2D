@@ -417,10 +417,16 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
         this._deform(this.original);
         this._drawPart(this.original, 0);
       }
+      const drawnEyes = new Set();
       for (const part of this.parts) {
-        if (useOriginal && part.effects?.[0]?.type !== 'feature') continue;
+        if (part.foregroundFor && !drawnEyes.has(part.foregroundFor)) continue;
+        const selector = part.effects?.[0];
+        if (useOriginal && selector?.type !== 'feature' && !part.foregroundFor) continue;
         this._deform(part);
         if (part.maskOnly || part._opacity <= 0.001) continue;
+        if (selector?.type === 'feature' && ['left','right'].includes(selector.group)) {
+          drawnEyes.add(selector.group);
+        }
         if (part.clip && this.byId[part.clip]) {
           gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT);
           gl.colorMask(false, false, false, false);
