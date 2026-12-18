@@ -3,28 +3,28 @@
     "rotation_correction": 0.0,
     "native_centre": [
       685,
-      394
+      398
     ]
   },
   "mouth_i": {
     "rotation_correction": -6.34019174590991,
     "native_centre": [
       685,
-      394
+      398
     ]
   },
   "mouth_e": {
     "rotation_correction": -4.289153328819018,
     "native_centre": [
       685,
-      394
+      398
     ]
   },
   "surprise": {
     "rotation_correction": 0.0,
     "native_centre": [
       685,
-      394
+      398
     ]
   }
 }

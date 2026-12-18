@@ -59,7 +59,7 @@ def mouth_sprites(images, original, levels=32):
     erase = np.zeros(clean.shape[:2],np.uint8)
     cv2.rectangle(erase,(15,22),(94,35),255,-1)
     clean[:,:,:3] = cv2.inpaint(clean[:,:,:3],erase,4,cv2.INPAINT_TELEA)
-    centre = (685,394)
+    centre = (685,398)
     out, bounds, axes = {}, {}, {}
     for role in ['mouth_a','mouth_i','mouth_e','surprise']:
         glyph, _, _, _ = mouth_feature(images[role])
