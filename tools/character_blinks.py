@@ -1,6 +1,7 @@
 """Build eye-only transitions on the new artwork's native pixel grid."""
 import cv2
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 
 BLINK_STEPS = 24
 POSES = ('closed_front', 'half_front_3', 'half_front_2', 'half_front_1', 'base')
@@ -194,7 +195,17 @@ def blink_sprites(images, artwork, eye):
     return frames,box
 
 
-def foreground_hair(artwork, eye):
+def register_hair(source, size):
+    # Similarity fit to the supplied hair-only PNG using crown landmarks.
+    # Work in premultiplied alpha so transparent edges retain their colour.
+    affine = np.float32([[.41532646,-.00411737,389.898752],
+                        [.00411737,.41532646,-11.186397]])
+    paint = source.astype(np.float32)
+    paint[:,:,:3] *= paint[:,:,3:4]/255
+    return cv2.warpAffine(paint,affine,size,flags=cv2.INTER_LINEAR)
+
+
+def foreground_hair(artwork, eye, registered_hair):
     # Separate, unwarped foreground. Blinks and expression overlays can
     # repaint the skin underneath while these pixels follow the head.
     polygons = FOREGROUND_HAIR[eye]
@@ -213,4 +224,38 @@ def foreground_hair(artwork, eye):
         ink = cv2.cvtColor(sprite[:,:,:3],cv2.COLOR_BGR2GRAY)<95
         matte[junction&ink] = 0
     sprite[:,:,3] = np.minimum(sprite[:,:,3],cv2.GaussianBlur(matte,(3,3),.55))
-    return sprite,x,y
+    # The side locks in this drawing diverge slightly from the crown fit.
+    # Register the left and right boundaries independently at eye height.
+    yy,xx = np.indices(sprite.shape[:2],dtype=np.float32)
+    xx+=x
+    yy+=y
+    if eye=='left':
+        offset=np.interp(yy,[290,305,320,338],[-1,-5,-8,-10])
+        side=np.clip((599-xx)/12,0,1)
+    else:
+        offset=np.interp(yy,[290,305,320,338],[8,14,12,9])
+        side=np.clip((xx-775)/12,0,1)
+    donor=cv2.remap(registered_hair,(xx-offset).astype(np.float32),yy,cv2.INTER_LINEAR)
+    # Reject the red outline fragment attached to the exported hair edge.
+    alpha=donor[:,:,3:4]/255
+    colors=donor[:,:,:3]/np.maximum(alpha,1e-5)
+    blue,green,red=np.moveaxis(colors,2,0)
+    residue=(red-green>60)&(red-blue>55)&(green<120)&(yy>299)
+    # The supplied transparent edge has dark specks. Derive edge colour
+    # from nearby opaque hair and preserve the softer original outline.
+    clean_alpha = donor[:,:,3].copy()
+    clean_alpha[residue] = 0
+    core = cv2.erode((clean_alpha>235).astype(np.uint8),np.ones((5,5),np.uint8)).astype(bool)
+    _,nearest = distance_transform_edt(~core,return_indices=True)
+    edge = (~core)&(clean_alpha>0)&(colors.mean(axis=2)<205)
+    nearby = colors[nearest[0],nearest[1]]
+    colors[edge] = .25*colors[edge]+.75*nearby[edge]
+    clean_alpha = cv2.GaussianBlur(cv2.medianBlur(clean_alpha,3),(3,3),.5)
+    donor[:,:,:3] = colors*clean_alpha[:,:,None]/255
+    donor[:,:,3] = clean_alpha
+    weight=(side*np.clip((yy-288)/11,0,1)*np.clip((342-yy)/12,0,1))[:,:,None]
+    original=sprite.astype(np.float32)
+    original[:,:,:3]*=original[:,:,3:4]/255
+    composed=original*(1-weight)+donor*weight
+    composed[:,:,:3]*=255/np.maximum(composed[:,:,3:4],1)
+    return np.clip(np.rint(composed),0,255).astype(np.uint8),x,y

@@ -132,10 +132,9 @@ def main():
                           np.asarray(part['mesh']['uvs'][:2])*[w,h]).astype(int)
             area = np.s_[y:y+h,x:x+w]
             solid = np.asarray(texture)[:,:,3]>=250
-            recovered = np.max(np.abs(np.asarray(neutral,dtype=np.int16)[area] -
-                                      np.asarray(closed,dtype=np.int16)[area]),axis=2)
-            overwritten = np.max(np.abs(np.asarray(neutral,dtype=np.int16)[area] -
-                                        np.asarray(without_forelocks,dtype=np.int16)[area]),axis=2)
+            source = np.asarray(texture,dtype=np.int16)[:,:,:3]
+            recovered = np.max(np.abs(source-np.asarray(closed,dtype=np.int16)[area]),axis=2)
+            overwritten = np.max(np.abs(source-np.asarray(without_forelocks,dtype=np.int16)[area]),axis=2)
             assert np.any(solid & (overwritten>8)), side
             assert np.quantile(recovered[solid],.98)<=3, (side,np.quantile(recovered[solid],[.5,.95,.98,1]))
             affected = solid & (overwritten>8)
@@ -217,7 +216,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.9'
+    proof = ROOT / 'docs/verification/repair_0.14.10'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):

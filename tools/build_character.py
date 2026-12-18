@@ -7,7 +7,7 @@ import cv2,numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from native_artwork import NativeArtwork
 from character_features import mouth_sprites
-from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS, align_closed, foreground_hair
+from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS, align_closed, foreground_hair, register_hair
 from live2d_ai.build import make_mesh
 from character_accessories import split_accessories, native_ruby
 from character_v_neck import split_original_neck
@@ -91,8 +91,12 @@ for eye in ['left','right']:
  for role,index in [('smile',41),('surprise',42)]:
   paint,mask,box=native_eye(images,artwork,eye,role)
   part('eye_'+eye+'_'+role,eye_sprite(paint,mask),box[0],box[1],(eye,index),native_coords=True)
+hair_source=cv2.imread(str(original_path.with_name('forelocks_source.png')),-1)
+if hair_source is None or hair_source.shape!=artwork.original.shape:
+ raise ValueError('Expected an RGBA hair layer on the frontal canvas')
+registered_hair=register_hair(hair_source,(W,H))
 for eye in ('left','right'):
- part('forelock_'+eye,*foreground_hair(artwork,eye),native_coords=True)
+ part('forelock_'+eye,*foreground_hair(artwork,eye,registered_hair),native_coords=True)
  parts[-1]['foregroundFor']=eye
 mouths,box,mouth_bounds,mouth_angles=mouth_sprites(images,artwork.original,levels=32)
 for form,role in enumerate(['mouth_a','mouth_i','mouth_e']):
