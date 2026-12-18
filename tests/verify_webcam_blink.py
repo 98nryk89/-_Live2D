@@ -146,7 +146,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.2'
+    proof = ROOT / 'docs/verification/repair_0.14.3'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):

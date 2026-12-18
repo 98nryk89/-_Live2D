@@ -7,7 +7,7 @@ import cv2,numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from native_artwork import NativeArtwork
 from character_features import mouth_sprites
-from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS
+from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS, align_closed
 from live2d_ai.build import make_mesh
 from character_accessories import split_accessories, native_ruby
 from character_v_neck import split_original_neck
@@ -17,6 +17,8 @@ images={p.stem:cv2.imread(str(p),-1) for p in (P/'aligned_revised').glob('*.png'
 original_path=ROOT/'character_materials/mukachi_kachi/base_front.png'
 artwork=NativeArtwork(cv2.imread(str(original_path),-1),base,np.load(P/'aligned_revised/offsets.npy'))
 shutil.copyfile(original_path,OUT/'original.png')
+closed_path=original_path.with_name('eyes_closed_front.png')
+images['closed_front']=align_closed(artwork.original,cv2.imread(str(closed_path),-1))
 v_reference=json.loads((ROOT/'reference_sources/v_completed_neck.json').read_text())
 y_scale=(490-435)/(v_reference['fixed_neck_y']-v_reference['measured_chin_y'])
 map_y=lambda y:435+(y-v_reference['measured_chin_y'])*y_scale
@@ -127,5 +129,5 @@ param('AccessoryGain',0,2,.10,'アクセサリーの揺れ量')
 for d in physics:params.append({'id':d['output'],'min':-65,'max':65,'default':0,'hidden':True})
 rig={'version':1,'name':'無価値価値','modelId':'mukachi_kachi','size':[W,H],'view':[-210,-115,1770,1400],'params':params,'parts':parts,'physics':physics,'smileMouth':False,'eyeMode':'native-blink','blinkSteps':BLINK_STEPS,'original':'original.png'}
 (OUT/'rig.json').write_text(json.dumps(rig,ensure_ascii=False,separators=(',',':')))
-(P/'rig_spec.json').write_text(json.dumps({'method':'original painted neck; completed V head/neck/body layout','neck_connection':{'mesh':'neck','effect':neck_effect,'depth':float(neck_depth),'step':6,'reference':'reference_sources/v_completed_neck.json','materials':'projects/mukachi_kachi/v_neck_materials.json'},'companion_blink':{'period_seconds':4,'closed_eyes_source':'smile','independent':True},'head':head,'body_motion_px':[135,70],'independent_hair_physics':False,'hidden_region_backing':{'eyes':'native eye mask; authored half and closed poses','mouth':'neutral lip erased only','accessories':'supplied clean backing beneath isolated ornaments'},'mouth_steps':32,'eyes':'native open pose and 20 interpolated eye-only frames','accessory_physics':{'mode':'gravity-pendulum','gravity_axis':'+Y','gravity':2200,'damping_ratio':.24,'limits_degrees':65,'motion_gain_default':.10},'accessories':[a[0] for a in accessories],'limitations':['Original neck pixels preserved; V-style weighting; appearance requires review; long hidden hair not reconstructed','Input closed-mouth misclassification remains an unverified baseline issue','Source silhouette colour fringe retained; local hidden ornament backing reconstructed']},ensure_ascii=False,indent=2))
+(P/'rig_spec.json').write_text(json.dumps({'method':'original painted neck; completed V head/neck/body layout','neck_connection':{'mesh':'neck','effect':neck_effect,'depth':float(neck_depth),'step':6,'reference':'reference_sources/v_completed_neck.json','materials':'projects/mukachi_kachi/v_neck_materials.json'},'companion_blink':{'period_seconds':4,'closed_eyes_source':'smile','independent':True},'head':head,'body_motion_px':[135,70],'independent_hair_physics':False,'hidden_region_backing':{'eyes':'native eye mask; supplied closed frontal pose','mouth':'neutral lip erased only','accessories':'supplied clean backing beneath isolated ornaments'},'mouth_steps':32,'eyes':'frontal open and closed poses connected by 20 eye-only frames','accessory_physics':{'mode':'gravity-pendulum','gravity_axis':'+Y','gravity':2200,'damping_ratio':.24,'limits_degrees':65,'motion_gain_default':.10},'accessories':[a[0] for a in accessories],'limitations':['Original neck pixels preserved; V-style weighting; appearance requires review; long hidden hair not reconstructed','Input closed-mouth misclassification remains an unverified baseline issue','Source silhouette colour fringe retained; local hidden ornament backing reconstructed']},ensure_ascii=False,indent=2))
 print('built',len(parts),'mesh layers; source SHA',hashlib.sha256((ROOT/'character_materials/mukachi_kachi/base_front.png').read_bytes()).hexdigest())

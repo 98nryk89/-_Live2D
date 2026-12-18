@@ -30,8 +30,30 @@ OPEN_LASH = {
     'right': [(704,316),(716,307),(730,300),(748,296),(768,299),
               (788,298),(797,306),(800,310),(788,316),(770,311),(738,311),(716,320)],
 }
-LIDS = {'left': ((36,44),(27,44),(17,43)),
-        'right': ((36,45),(27,45),(18,44))}
+# Measured upper and lower lid rows in the two native eye crops.
+LIDS = {'left': ((31,37),(17,43)), 'right': ((30,37),(18,44))}
+
+
+def align_closed(original, closed):
+    """Align the supplied closed face using features above the eyes."""
+    if closed is None or closed.shape != original.shape:
+        raise ValueError('Expected a closed-eye PNG matching the frontal canvas')
+    mask = np.zeros(original.shape[:2],np.uint8)
+    mask[45:283,460:875] = 255
+    sift = cv2.SIFT_create(5000)
+    target, descriptors = sift.detectAndCompute(cv2.cvtColor(original,cv2.COLOR_BGRA2GRAY),mask)
+    source, closed_descriptors = sift.detectAndCompute(cv2.cvtColor(closed,cv2.COLOR_BGRA2GRAY),None)
+    matches = cv2.BFMatcher().knnMatch(descriptors,closed_descriptors,k=2)
+    good = [a for a,b in matches if a.distance < .72*b.distance]
+    if len(good) < 15:
+        raise ValueError('Too few shared hair landmarks in the closed-eye PNG')
+    points = np.float32([source[m.trainIdx].pt for m in good])
+    goals = np.float32([target[m.queryIdx].pt for m in good])
+    affine, inliers = cv2.estimateAffinePartial2D(points,goals,method=cv2.RANSAC,
+                                                  ransacReprojThreshold=2.5)
+    if affine is None or inliers.sum()<15:
+        raise ValueError('Could not align the closed-eye PNG to the frontal artwork')
+    return cv2.warpAffine(closed,affine,original.shape[1::-1],flags=cv2.INTER_LINEAR)
 
 
 def native_eye(images, artwork, eye, role):
@@ -41,6 +63,8 @@ def native_eye(images, artwork, eye, role):
     base_paint = artwork.original[region][:,:,:3]
     if role == 'base':
         paint = base_paint.copy()
+    elif role == 'closed_front':
+        paint = images[role][region][:,:,:3].copy()
     else:
         paint = cv2.remap(images[role][:,:,:3], artwork.x[region], artwork.y[region],
                           cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
@@ -58,23 +82,6 @@ def native_eye(images, artwork, eye, role):
     feather = cv2.GaussianBlur(core.astype(np.float32),(5,5),1)
     mask = np.maximum(mask,np.maximum(core,feather))
 
-    if role == 'blink_closed':
-        # The supplied closed panel retains a few green iris pixels in the
-        # lash line. Keep the stroke and neutralise its green colour only.
-        blue, green, red = np.moveaxis(paint.astype(np.int16), 2, 0)
-        iris = (green > red+4) & (green > blue+4)
-        paint[iris, 1] = np.maximum(red[iris], blue[iris])
-        paint[iris, 2] = np.maximum(red[iris], blue[iris])
-        # Catchlights from the original iris read as dots in a closed eye.
-        # Remove only bright flecks in the middle of the authored lash stroke.
-        yy, xx = np.indices(paint.shape[:2])
-        centre = 615 if eye=='left' else 751
-        band = (np.abs(xx+x0-centre)<18) & (yy+y0>=321) & (yy+y0<=327)
-        gray = cv2.cvtColor(paint,cv2.COLOR_BGR2GRAY)
-        median = cv2.medianBlur(paint,5)
-        dark = cv2.cvtColor(median,cv2.COLOR_BGR2GRAY)
-        flecks = band & (dark<72) & (gray.astype(np.int16)>dark.astype(np.int16)+15)
-        paint[flecks] = median[flecks]
     return paint, mask, box
 
 
@@ -93,18 +100,20 @@ def warp_lid(paint, source, target):
 
 
 def blink_sprites(images, artwork, eye):
-    closed, mask, box = native_eye(images, artwork, eye, 'blink_closed')
-    half, _, _ = native_eye(images, artwork, eye, 'blink_half')
+    closed, mask, box = native_eye(images, artwork, eye, 'closed_front')
     opened, _, _ = native_eye(images, artwork, eye, 'base')
-    poses = list(zip((closed,half,opened), LIDS[eye], strict=True))
+    closed_lid, open_lid = LIDS[eye]
     frames = []
-    steps = BLINK_STEPS//2
-    for (start, start_lid), (end, end_lid) in zip(poses, poses[1:]):
-        for i in range(steps):
-            fraction = i/steps
-            lid = np.asarray(start_lid)*(1-fraction)+np.asarray(end_lid)*fraction
-            before = warp_lid(start,start_lid,lid)
-            after = warp_lid(end,end_lid,lid)
-            paint = cv2.addWeighted(before, 1-fraction, after, fraction, 0)
-            frames.append(eye_sprite(paint, mask))
+    for i in range(BLINK_STEPS):
+        fraction = i/BLINK_STEPS
+        lid = np.asarray(closed_lid)*(1-fraction)+np.asarray(open_lid)*fraction
+        before = warp_lid(closed,closed_lid,lid)
+        after = warp_lid(opened,open_lid,lid)
+        # Let the lid cover the iris as the aperture narrows. Keep the iris
+        # colour in the remaining opening and blend at the lash boundary.
+        rows = np.arange(mask.shape[0])[:,None,None]
+        inside = np.clip((rows-lid[0]-3)/5,0,1)
+        weight = fraction + inside*(min(1,2.2*fraction)-fraction)
+        paint = np.rint(before*(1-weight)+after*weight).astype(np.uint8)
+        frames.append(eye_sprite(paint,mask))
     return frames, box

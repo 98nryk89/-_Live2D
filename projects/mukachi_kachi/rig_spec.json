@@ -130,12 +130,12 @@
   ],
   "independent_hair_physics": false,
   "hidden_region_backing": {
-    "eyes": "native eye mask; authored half and closed poses",
+    "eyes": "native eye mask; supplied closed frontal pose",
     "mouth": "neutral lip erased only",
     "accessories": "supplied clean backing beneath isolated ornaments"
   },
   "mouth_steps": 32,
-  "eyes": "native open pose and 20 interpolated eye-only frames",
+  "eyes": "frontal open and closed poses connected by 20 eye-only frames",
   "accessory_physics": {
     "mode": "gravity-pendulum",
     "gravity_axis": "+Y",
