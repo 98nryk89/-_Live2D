@@ -49,7 +49,7 @@
       this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
       this.surpriseHold = 0; this.surpriseRelease = 0; this.autoSurprised = false;
-      this.mouthActive = false; this.mouthForm = 0; this.mouthCandidate = 0; this.mouthCandidateFrames = 0;
+      this.mouthActive = false; this.mouthForm = 0; this.mouthCandidate = 0; this.mouthCandidateMs = 0;
     }
 
     async load(delegate = 'GPU') {
@@ -107,6 +107,10 @@
       if (this.raw) this.neutral = { ...this.raw };
       for (const key of ['BodyX','BodyY','AngleX','AngleY','AngleZ']) this.state[key] = 0;
       this.m.setParams({ BodyX: 0, BodyY: 0, AngleX: 0, AngleY: 0, AngleZ: 0 });
+      this.mouthActive = false;
+      this.mouthCandidateMs = 0;
+      this.state.MouthOpen = 0;
+      this.m.setParam('MouthOpen',0);
       this.setAutoSmile(this.opts.autoSmile);
       this.setAutoSurprise(this.opts.autoSurprise);
     }
@@ -170,7 +174,7 @@
       if (blink >= (this.blinkGuard ? .17 : .27)) {
         if (!this.blinkGuard) {
           this.smileHold = this.smileRelease = this.surpriseHold = this.surpriseRelease = 0;
-          this.mouthCandidateFrames = 0;
+          this.mouthCandidateMs = 0;
         }
         this.blinkGuard = true;
         this.eyesOpenSince = null;
@@ -211,13 +215,18 @@
       }
       if (this.blinkGuard) {
         this.lastSmileTime = tsMs;
+        this.lastMouthTime = tsMs;
         return true;
       }
       const eyeDist = Math.hypot(P(263).x-P(33).x,P(263).y-P(33).y) || 1e-3;
       const lipWidth = Math.hypot(P(291).x-P(61).x,P(291).y-P(61).y) || 1e-3;
       const mouthWidth = lipWidth/eyeDist;
       const aspect = Math.hypot(P(14).x-P(13).x,P(14).y-P(13).y)/lipWidth;
-      this.raw = {yaw,pitch,roll,rotation,mouthWidth,lipAspect:aspect};
+      const jawScore = g('jawOpen');
+      const stretchScore = (g('mouthStretchLeft')+g('mouthStretchRight'))/2;
+      this.raw = {yaw,pitch,roll,rotation,mouthWidth,lipAspect:aspect,jawScore,stretchScore};
+      n.jawScore ??= jawScore;
+      n.stretchScore ??= stretchScore;
       n.lipAspect ??= aspect;
       n.mouthWidth ??= mouthWidth;
       const t = {};
@@ -250,34 +259,41 @@
         this.m.setParam('Smile',this.autoSmiling ? 1 : 0);
         }
       }
-      // A dead zone and separate release threshold reject small lip motion.
-      // Shape is discrete; only the opening amount is smoothed.
-      const jaw = g('jawOpen'), stretch = (g('mouthStretchLeft')+g('mouthStretchRight'))/2;
-      const widthRatio = mouthWidth/(this.neutral.mouthWidth || mouthWidth || 1);
-      const lipDelta = Math.max(0, aspect-(this.neutral.lipAspect || 0));
+      // Calibrate detector scores at rest, as in the reference viewers.
+      // MediaPipe scores and lip landmarks jointly reject small false openings.
+      const jaw = Math.max(0,jawScore-n.jawScore);
+      const stretch = Math.max(0,stretchScore-n.stretchScore);
+      const widthRatio = mouthWidth/(n.mouthWidth || mouthWidth || 1);
+      const lipDelta = Math.max(0,aspect-(n.lipAspect || 0));
       if (this.mouthActive) {
-        if (jaw<.12 && lipDelta<.055) this.mouthActive = false;
-      } else if (jaw>.18 || lipDelta>.09) this.mouthActive = true;
-      const wide = stretch>.40 || widthRatio>1.15;
-      const spread = stretch>.25 || widthRatio>1.08;
-      const tall = jaw>.56 || aspect>.36;
-      let desired = tall ? 0 : (wide && aspect<.20 && jaw<.38 ? 1 :
-        (spread && (jaw>.28 || lipDelta>.12) ? 2 :
-          (stretch<.18 && widthRatio<1.04 ? 0 : this.mouthForm)));
-      if (!this.mouthActive) desired = this.mouthForm;
-      if (desired!==this.mouthCandidate) { this.mouthCandidate = desired; this.mouthCandidateFrames = 1; }
-      else this.mouthCandidateFrames++;
-      if (this.mouthCandidateFrames>=3) this.mouthForm = desired;
+        if (jaw<.04 && lipDelta<.025 && stretch<.09) this.mouthActive = false;
+      } else if (jaw>.08 || lipDelta>.045 || (stretch>.13 && widthRatio>1.05)) {
+        this.mouthActive = true;
+      }
+      const wide = stretch>Math.max(.12,jaw*.85) || widthRatio>1.13;
+      const desired = jaw>.50 || aspect>.36 ? 0
+        : wide && aspect<.22 && jaw<.38 ? 1
+        : stretch>.09 && (jaw>.10 || lipDelta>.06) ? 2 : 0;
+      const mouthDt = clamp(tsMs-(this.lastMouthTime ?? tsMs-33),0,80);
+      this.lastMouthTime = tsMs;
+      if (desired!==this.mouthCandidate) {
+        this.mouthCandidate = desired;
+        this.mouthCandidateMs = 0;
+      } else {
+        this.mouthCandidateMs += mouthDt;
+      }
+      if (!this.mouthActive || this.mouthCandidateMs>=50) this.mouthForm = desired;
       this.m.setParam('MouthForm',this.mouthForm);
-      const baseOpen = this.mouthActive ? clamp((jaw-.13)/(.55-.13),0,1) : 0;
-      const lipOpen = this.mouthActive ? clamp((lipDelta-.055)/.205,0,1) : 0;
-      t.MouthOpen = this.mouthForm===0 ? baseOpen : Math.max(baseOpen,lipOpen);
+      const baseOpen = clamp((jaw-.04)/.40,0,1);
+      const lipOpen = clamp((lipDelta-.025)/.22,0,1);
+      const stretchOpen = this.mouthForm ? clamp((stretch-.09)/.42,0,1) : 0;
+      t.MouthOpen = this.mouthActive ? Math.max(baseOpen,lipOpen,stretchOpen) : 0;
       t.EyeBallX = clamp(((g('eyeLookOutRight') + g('eyeLookInLeft')) - (g('eyeLookOutLeft') + g('eyeLookInRight'))) / 1.2, -1, 1);
       t.EyeBallY = clamp(((g('eyeLookUpLeft') + g('eyeLookUpRight')) - (g('eyeLookDownLeft') + g('eyeLookDownRight'))) / 1.2, -1, 1);
       const k = 1 - o.smooth;
       for (const key in t) {
         const prev = this.state[key] != null ? this.state[key] : (key === 'MouthOpen' ? 0 : t[key]);
-        const kk = key === 'MouthOpen' ? 0.45 : k;
+        const kk = key === 'MouthOpen' ? 1-Math.exp(-mouthDt/(t[key]>prev?32:48)) : k;
         this.state[key] = prev + (t[key] - prev) * kk;
         if (key === 'MouthOpen') {
           if (t[key] === 0 && this.state[key] < 0.005) this.state[key] = 0;

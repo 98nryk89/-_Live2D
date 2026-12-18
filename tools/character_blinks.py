@@ -31,7 +31,11 @@ OPEN_LASH = {
               (788,298),(797,306),(800,310),(788,316),(770,311),(738,311),(716,320)],
 }
 # Measured upper and lower lid rows in the two native eye crops.
-LIDS = {'left': ((31,37),(17,43)), 'right': ((30,37),(18,44))}
+LIDS = {
+    # Authored closed stroke, closed stroke placed at the lower lid, open aperture.
+    'left': ((31,37),(37,43),(17,43)),
+    'right': ((30,37),(37,44),(18,44)),
+}
 
 
 def align_closed(original, closed):
@@ -102,18 +106,28 @@ def warp_lid(paint, source, target):
 def blink_sprites(images, artwork, eye):
     closed, mask, box = native_eye(images, artwork, eye, 'closed_front')
     opened, _, _ = native_eye(images, artwork, eye, 'base')
-    closed_lid, open_lid = LIDS[eye]
+    source_lid, closed_lid, open_lid = LIDS[eye]
+    # Both endpoints share a lower edge. Move the supplied closed stroke down
+    # once, keeping the hair and the edges of the eye patch in place.
+    closed = warp_lid(closed,source_lid,closed_lid)
+    rows = np.arange(mask.shape[0])[:,None,None]
+    columns = np.arange(mask.shape[1])
+    centre = np.clip(np.minimum(columns,mask.shape[1]-1-columns)/16,0,1)[None,:,None]
     frames = []
     for i in range(BLINK_STEPS):
-        fraction = i/BLINK_STEPS
-        lid = np.asarray(closed_lid)*(1-fraction)+np.asarray(open_lid)*fraction
+        openness = i/BLINK_STEPS
+        top = closed_lid[0]+(open_lid[0]-closed_lid[0])*openness
+        lid = (top,open_lid[1])
         before = warp_lid(closed,closed_lid,lid)
         after = warp_lid(opened,open_lid,lid)
-        # Let the lid cover the iris as the aperture narrows. Keep the iris
-        # colour in the remaining opening and blend at the lash boundary.
-        rows = np.arange(mask.shape[0])[:,None,None]
-        inside = np.clip((rows-lid[0]-3)/5,0,1)
-        weight = fraction + inside*(min(1,2.2*fraction)-fraction)
-        paint = np.rint(before*(1-weight)+after*weight).astype(np.uint8)
+        real_top = open_lid[0]+(top-open_lid[0])*centre
+        # Preserve the pupil and lower lid beneath the descending upper lid.
+        # A narrow transition at the lash avoids a visible hard mask edge.
+        aperture = np.clip((rows-real_top-5)/4,0,1)
+        aperture *= min(1,openness*5)
+        near_open = np.clip((openness-.78)/.22,0,1)
+        blend = max(openness,near_open)
+        ink = before*(1-blend)+after*blend
+        paint = np.rint(ink*(1-aperture)+opened*aperture).astype(np.uint8)
         frames.append(eye_sprite(paint,mask))
     return frames, box

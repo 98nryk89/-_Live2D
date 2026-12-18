@@ -118,6 +118,15 @@ def main():
         page.evaluate('feed(99,0,0,.075,.07);feed(132,0,0,.08,.07);feed(165,0,0,.085,.07);feed(198,0,.65,.09,.07);feed(231,0,.65,.095,.07)')
         assert page.evaluate('M.params.MouthOpen>.3 && M.params.EyeLOpen>.83')
         moving_after = capture()
+        # A neutral jaw bias must calibrate out. A small real opening should
+        # register promptly, even below the former hard threshold of .18.
+        page.evaluate('M.reset();window.t=new L2DTracker(M);feed(0,0,.09);t.calibrate();feed(33,0,.11)')
+        assert page.evaluate('M.params.MouthOpen===0')
+        page.evaluate('feed(66,0,.17);feed(99,0,.19);feed(132,0,.19)')
+        assert page.evaluate('M.params.MouthOpen>.10 && M.params.MouthOpen<.45')
+        page.evaluate('''()=>{for(let i=1;i<=14;i++)feed(132+i*33,0,.09)}''')
+        assert page.evaluate('M.params.MouthOpen===0')
+
         page.evaluate('M.reset();M.renderStill()')
         plain = capture()
         page.keyboard.press('1')
@@ -146,7 +155,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.3'
+    proof = ROOT / 'docs/verification/repair_0.14.4'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):

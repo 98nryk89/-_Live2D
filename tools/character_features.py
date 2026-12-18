@@ -70,10 +70,13 @@ def mouth_sprites(images, original, levels=32):
         for level in (range(1,levels+1) if role.startswith('mouth_') else [levels]):
             amount = level/levels
             height = max(2,round(flat.shape[0]*amount))
-            # Keep the native mouth corners centred while the opening changes.
-            scaled = cv2.resize(flat,(flat.shape[1],height),interpolation=cv2.INTER_AREA)
+            # Begin at the width and height of the neutral lip line, then
+            # follow the authored mouth shape as the jaw opens.
+            width = round(68+(flat.shape[1]-68)*amount)
+            mouth_y = 394+(centre[1]-394)*amount
+            scaled = cv2.resize(flat,(width,height),interpolation=cv2.INTER_AREA)
             h,w = scaled.shape[:2]
-            tx,ty = round(centre[0]-w/2)-x0,round(centre[1]-h/2)-y0
+            tx,ty = round(centre[0]-w/2)-x0,round(mouth_y-h/2)-y0
             dst = clean.copy()
             area = dst[ty:ty+h,tx:tx+w,:3]
             alpha = scaled[:,:,3:4].astype(np.float32)/255
