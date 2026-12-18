@@ -118,6 +118,26 @@ def main():
         page.evaluate('feed(99,0,0,.075,.07);feed(132,0,0,.08,.07);feed(165,0,0,.085,.07);feed(198,0,.65,.09,.07);feed(231,0,.65,.095,.07)')
         assert page.evaluate('M.params.MouthOpen>.3 && M.params.EyeLOpen>.83')
         moving_after = capture()
+        page.evaluate('M.reset();M.renderStill()')
+        plain = capture()
+        page.keyboard.press('1')
+        page.evaluate('M.renderStill()')
+        smiling = capture()
+        assert page.evaluate("M.byId.eye_left_smile._opacity===1 && M.byId.eye_right_smile._opacity===1")
+        assert np.array_equal(np.asarray(plain)[365:430,631:739],np.asarray(smiling)[365:430,631:739])
+        page.evaluate('M.setParams({MouthOpen:.85,MouthForm:2});M.renderStill()')
+        assert page.evaluate("M.parts.some(p=>p.id.startsWith('mouth_2_')&&p._opacity===1)")
+        page.keyboard.press('0')
+        expressions = [('Neutral',plain),('Smile eyes / 1',smiling)]
+        for form, label in enumerate(['A','I','E','Surprise']):
+            page.evaluate('form=>{M.reset();M.setParams({MouthOpen:1,MouthForm:form%3,Surprise:form===3?1:0});M.renderStill()}',form)
+            expressions.append((label,capture()))
+        assert page.evaluate('''()=>{
+            const ruby=M.byId.earring_red;
+            M.setParams({AngleZ:-8,AngleY:5,Phys_earring_red:18});M.renderStill();
+            const d=(positions,i)=>Math.hypot(positions[i]-positions[0],positions[i+1]-positions[1]);
+            return ruby._rest.every((_,i)=>i%2!==0||Math.abs(d(ruby._rest,i)-d(ruby._pos,i))<.001);
+        }''')
         page.evaluate('M.reset()')
         levels = []
         for amount in (1,.9,.75,.6,.45,.3,.15,0):
@@ -126,7 +146,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.0'
+    proof = ROOT / 'docs/verification/repair_0.14.1'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
@@ -141,6 +161,12 @@ def main():
     for row, frame in enumerate(levels):
         eye_sheet.paste(frame.resize((780,231),Image.Resampling.LANCZOS),(0,row*231))
     eye_sheet.save(proof/'eyelids.jpg',quality=95)
+    features = Image.new('RGB',(900,520),'white')
+    for i,(label,frame) in enumerate(expressions):
+        x,y = (i%3)*300,(i//3)*260
+        ImageDraw.Draw(features).text((x+6,y+4),label,fill='black')
+        features.paste(frame.crop((548,278,809,487)).resize((300,240),Image.Resampling.LANCZOS),(x,y+20))
+    features.save(proof/'features.jpg',quality=95)
     print(f'PASS: {differences.sum()} eye pixels changed; translation matches the open-eye path on both axes while blinking.')
 
 

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>無価値価値｜Webカメラ版 0.14.0</title>
+<title>無価値価値｜Webカメラ版 0.14.1</title>
 <style>
 :root{--bg:#1d1b24;--fg:#e8e6f0;--mut:#9b97ad;--ac:#8f7dff}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
@@ -36,7 +36,7 @@ button:hover{border-color:var(--ac)}
 <video id="vid" playsinline muted style="width:100%;margin-top:6px;border-radius:6px;display:none;transform:scaleX(-1)"></video>
 <div id="camst" role="status" style="font-size:12px;color:var(--mut)"></div></div>
 <h2>表情</h2>
-<div><button id="smile" aria-pressed="false">笑顔 [1]</button><button id="surprise" aria-pressed="false">驚き [2]</button><button id="neutral">真顔 [0]</button><button id="auto_expression">自動判定に戻す</button></div>
+<div><button id="smile" aria-pressed="false">笑い目 [1]</button><button id="surprise" aria-pressed="false">驚き [2]</button><button id="neutral">真顔 [0]</button><button id="auto_expression">自動判定に戻す</button></div>
 <label class="chk"><input type="checkbox" id="a_smile" checked>笑顔を自動判定（低感度）</label>
 <label class="chk"><input type="checkbox" id="a_surprise" checked>驚きを自動判定（低感度）</label>
 <h2>表示</h2><div><button id="reset">リセット</button><button id="bg">背景切替</button>
@@ -69,7 +69,7 @@ const base=window.__RIG__?'':(q.get('model')||'../projects/mukachi_kachi/out')+'
     if(value)setSurprise(0,false);
     m.setParam('Smile',value?1:0);
     smileButton.setAttribute('aria-pressed',value?'true':'false');
-    smileButton.textContent=value?'笑顔 ON [1]':'笑顔 [1]';
+    smileButton.textContent=value?'笑い目 ON [1]':'笑い目 [1]';
   }
   function setSurprise(value,manual=true){
     if(manual){setAutoSmile(false);setAutoSurprise(false)}
@@ -113,7 +113,7 @@ const base=window.__RIG__?'':(q.get('model')||'../projects/mukachi_kachi/out')+'
     p._s=s;p._o=o;box.appendChild(r);
   }
   // keep sliders in sync with auto-driven params
-  setInterval(()=>{const surprised=m.params.Surprise>.5;surpriseButton.setAttribute('aria-pressed',surprised?'true':'false');surpriseButton.textContent=surprised?'驚き ON [2]':'驚き [2]';const smiling=m.params.Smile>.5;smileButton.setAttribute('aria-pressed',smiling?'true':'false');smileButton.textContent=smiling?'笑顔 ON [1]':'笑顔 [1]';for(const p of rig.params){if(p._s&&document.activeElement!==p._s){p._s.value=m.params[p.id];p._o.textContent=(+m.params[p.id]).toFixed(2)}}},100);
+  setInterval(()=>{const surprised=m.params.Surprise>.5;surpriseButton.setAttribute('aria-pressed',surprised?'true':'false');surpriseButton.textContent=surprised?'驚き ON [2]':'驚き [2]';const smiling=m.params.Smile>.5;smileButton.setAttribute('aria-pressed',smiling?'true':'false');smileButton.textContent=smiling?'笑い目 ON [1]':'笑い目 [1]';for(const p of rig.params){if(p._s&&document.activeElement!==p._s){p._s.value=m.params[p.id];p._o.textContent=(+m.params[p.id]).toFixed(2)}}},100);
   const A=(id,k)=>document.getElementById(id).onchange=e=>{m.auto[k]=e.target.checked;if(k==='companionBlink'&&!e.target.checked)m.setParam('CompanionEyeOpen',1)};
   A('a_blink','blink');A('a_owlblink','companionBlink');A('a_breath','breath');A('a_idle','idle');A('a_phys','physics');
   document.getElementById('a_wire').onchange=e=>m.wire=e.target.checked;

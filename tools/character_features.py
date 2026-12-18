@@ -18,7 +18,7 @@ def mouth_feature(image):
   if area>=8 and x>0 and y>0 and x+w<roi.shape[1] and y+h<roi.shape[0]:
    options.append((abs(cx-43)+abs(cy-30)*.8,i))
  if not options:raise ValueError('Mouth feature not found')
- ids=[i for _,i in options]
+ ids=[min(options)[1]]
  mask=np.isin(labels,ids).astype(np.uint8)*255
  points=cv2.findNonZero(mask);hull=cv2.convexHull(points)
  mask[:]=0;cv2.fillConvexPoly(mask,hull,255)
@@ -51,29 +51,38 @@ def rotate_glyph(rgba,angle):
  dst[:,:,:3]/=np.maximum(dst[:,:,3:4]/255,.001)
  return np.clip(np.rint(dst),0,255).astype(np.uint8)
 
-def mouth_axes(images):
- target=lip_axis(mouth_feature(images['base'])[0])
- return {'base_axis_degrees_image':target,'roles':{role:{'source_axis':lip_axis(mouth_feature(images[role])[0],round_mouth=role in ['mouth_a','surprise']),'target_axis':target} for role in ['mouth_a','mouth_i','mouth_e','smile','surprise']}}
-
-def mouth_sprites(images,levels=32):
- base=images['base'];box=(628,335,749,421);x0,y0,x1,y1=box
- clean=base[y0:y1,x0:x1].copy()
- base_feature,_,mask,mb=mouth_feature(base);angle=lip_axis(base_feature)
- erase=np.zeros(clean.shape[:2],np.uint8);mx,my,mx1,my1=mb
- erase[my-y0:my1-y0,mx-x0:mx1-x0]=mask
- clean[:,:,:3]=cv2.inpaint(clean[:,:,:3],erase,3,cv2.INPAINT_TELEA)
- out={};bounds={}
- for role in ['mouth_a','mouth_i','mouth_e','smile','surprise']:
-  feature,(fx,fy,fw,fh),_,_=mouth_feature(images[role]);flat=rotate_glyph(feature,lip_axis(feature,round_mouth=role in ['mouth_a','surprise']))
-  for level in (range(1,levels+1) if role.startswith('mouth_') else [levels]):
-   amount=level/levels;newh=max(2,round(flat.shape[0]*amount))
-   scaled=cv2.resize(flat,(flat.shape[1],newh),interpolation=cv2.INTER_AREA if amount<1 else cv2.INTER_LINEAR)
-   glyph=rotate_glyph(scaled,-angle);gh,gw=glyph.shape[:2]
-   dst=clean.copy();tx=round(fx+fw/2-gw/2)-x0;ty=round(fy+fh/2-gh/2)-y0
-   if tx<0 or ty<0 or tx+gw>dst.shape[1] or ty+gh>dst.shape[0]:raise ValueError((role,level,'mouth patch crop'))
-   alpha=glyph[:,:,3:4].astype(np.float32)/255;region=dst[ty:ty+gh,tx:tx+gw]
-   region[:,:,:3]=np.rint(glyph[:,:,:3]*alpha+region[:,:,:3]*(1-alpha)).astype(np.uint8)
-   dst[:,:,3]=np.rint(dst[:,:,3]*oval_alpha(dst.shape[1],dst.shape[0],feather=3)).astype(np.uint8)
-   out[(role,level)]=dst
-   if level==levels:bounds[role]=[tx+x0,ty+y0,gw,gh]
- return out,box,bounds
+def mouth_sprites(images, original, levels=32):
+    # The frontal art supplies the mouth position and the skin around it.
+    box = (631,365,739,430)
+    x0,y0,x1,y1 = box
+    clean = original[y0:y1,x0:x1].copy()
+    erase = np.zeros(clean.shape[:2],np.uint8)
+    cv2.rectangle(erase,(15,22),(94,35),255,-1)
+    clean[:,:,:3] = cv2.inpaint(clean[:,:,:3],erase,4,cv2.INPAINT_TELEA)
+    centre = (685,394)
+    out, bounds, axes = {}, {}, {}
+    for role in ['mouth_a','mouth_i','mouth_e','surprise']:
+        glyph, _, _, _ = mouth_feature(images[role])
+        # Keep round openings upright. Level only the wide authored forms.
+        angle = float(np.clip(lip_axis(glyph),-13,13)) if role in ('mouth_i','mouth_e') else 0.
+        axes[role] = {'rotation_correction':angle,'native_centre':list(centre)}
+        flat = rotate_glyph(glyph,angle) if angle else glyph
+        for level in (range(1,levels+1) if role.startswith('mouth_') else [levels]):
+            amount = level/levels
+            height = max(2,round(flat.shape[0]*amount))
+            # Keep the native mouth corners centred while the opening changes.
+            scaled = cv2.resize(flat,(flat.shape[1],height),interpolation=cv2.INTER_AREA)
+            h,w = scaled.shape[:2]
+            tx,ty = round(centre[0]-w/2)-x0,round(centre[1]-h/2)-y0
+            dst = clean.copy()
+            area = dst[ty:ty+h,tx:tx+w,:3]
+            alpha = scaled[:,:,3:4].astype(np.float32)/255
+            area[:] = np.rint(scaled[:,:,:3]*alpha+area*(1-alpha)).astype(np.uint8)
+            # Rectangular feather keeps both original lip corners covered.
+            yy,xx = np.indices(dst.shape[:2])
+            edge = np.minimum(np.minimum(xx,dst.shape[1]-1-xx),np.minimum(yy,dst.shape[0]-1-yy))
+            dst[:,:,3] = np.rint(dst[:,:,3]*np.clip(edge/6,0,1)).astype(np.uint8)
+            out[role,level] = dst
+            if level==levels:
+                bounds[role] = [tx+x0,ty+y0,w,h]
+    return out,box,bounds,axes

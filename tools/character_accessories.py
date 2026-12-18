@@ -15,14 +15,30 @@ EARRINGS=[
  ('earring_red',[(580,371),(586,378),(594,391),(587,406),(577,421),(568,408),(562,391),(574,378)],(580,371)),
  ('earring_name',[(795,362),(804,372),(810,375),(813,449),(795,463),(781,448),(781,376),(790,370)],(795,362))]
 
-def split_accessories(original,outdir,clean=None):
+def native_ruby(artwork):
+    # Cut the gold rim and red facets as one piece; the fixed hook stays on the head.
+    contour = [(570,387),(575,387),(579,391),(583,397),(588,403),
+               (589,409),(585,417),(580,428),(574,439),(571,443),
+               (567,439),(561,427),(557,418),(552,409),(554,402),
+               (560,397),(565,392)]
+    mask = np.zeros(artwork.original.shape[:2],np.uint8)
+    cv2.fillPoly(mask,[np.asarray(contour,np.int32)],255)
+    x,y,w,h = cv2.boundingRect(mask)
+    sprite = artwork.original[y:y+h,x:x+w].copy()
+    sprite[:,:,3] = np.minimum(sprite[:,:,3],mask[y:y+h,x:x+w])
+    yy,xx = np.indices(mask.shape,dtype=np.float32)
+    canonical = cv2.remap(mask,xx+artwork.offsets[:,:,0],yy+artwork.offsets[:,:,1],cv2.INTER_NEAREST)
+    alpha = sprite[:,:,3].astype(float)
+    sy,sx = np.indices(alpha.shape)
+    com = [x+float(np.average(sx,weights=alpha)),y+float(np.average(sy,weights=alpha))]
+    return canonical, (sprite,x,y), [572,389], com
+
+
+def split_accessories(original,outdir,clean=None,ruby_mask=None):
  base=original.copy();H,W=base.shape[:2];accessories=[];masks=[]
  for name,polygon,pivot in EARRINGS:
   if name=='earring_red':
-   # Trace the complete gold-edged ruby, including its dark lower facet and tip.
-   # Colour-only segmentation left the bottom gold outline attached to the hair.
-   contour=[[583,382],[586,389],[590,394],[596,400],[596,404],[591,414],[586,424],[582,430],[578,424],[573,414],[568,404],[567,400],[573,394],[579,386]]
-   mask=np.zeros((H,W),np.uint8);cv2.fillPoly(mask,[np.array(contour,np.int32)],255)
+   mask=ruby_mask
   else:
    # Include the gold outer border: colour segmentation had left it on the head.
    contour=[[795,361],[805,370],[812,372],[817,377],[816,450],[798,467],[777,450],[777,376],[786,371]]

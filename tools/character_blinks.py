@@ -23,6 +23,13 @@ HAIR = {
     'right': [[(752,286),(759,286),(761,292),(758,293)],
               [(695,285),(705,292),(715,301),(714,305),(704,302)]],
 }
+# Full extent of the old open lash, including the inner and outer tips.
+OPEN_LASH = {
+    'left': [(572,309),(582,303),(596,299),(611,296),(634,299),(648,304),(654,314),
+             (648,317),(630,311),(607,311),(585,319)],
+    'right': [(704,316),(716,307),(730,300),(748,296),(768,299),
+              (788,298),(797,306),(800,310),(788,316),(770,311),(738,311),(716,320)],
+}
 LIDS = {'left': ((36,44),(27,44),(17,43)),
         'right': ((36,45),(27,45),(18,44))}
 
@@ -42,6 +49,15 @@ def native_eye(images, artwork, eye, role):
     for strand in HAIR[eye]:
         cv2.fillPoly(mask, [np.asarray(strand, np.int32)-[x0,y0]], 0)
     mask = np.clip(cv2.distanceTransform(mask, cv2.DIST_L2, 5)/5, 0, 1)
+    lash = np.zeros(paint.shape[:2], np.uint8)
+    cv2.fillPoly(lash, [np.asarray(OPEN_LASH[eye],np.int32)-[x0,y0]], 255)
+    # Cover the original lash at full opacity even where the socket mask feathers.
+    # The dark-pixel test leaves light strands and surrounding skin intact.
+    ink = (lash>0) & (cv2.cvtColor(base_paint,cv2.COLOR_BGR2GRAY)<130)
+    core = cv2.dilate(ink.astype(np.uint8),np.ones((3,3),np.uint8))
+    feather = cv2.GaussianBlur(core.astype(np.float32),(5,5),1)
+    mask = np.maximum(mask,np.maximum(core,feather))
+
     if role == 'blink_closed':
         # The supplied closed panel retains a few green iris pixels in the
         # lash line. Keep the stroke and neutralise its green colour only.
@@ -49,6 +65,16 @@ def native_eye(images, artwork, eye, role):
         iris = (green > red+4) & (green > blue+4)
         paint[iris, 1] = np.maximum(red[iris], blue[iris])
         paint[iris, 2] = np.maximum(red[iris], blue[iris])
+        # Catchlights from the original iris read as dots in a closed eye.
+        # Remove only bright flecks in the middle of the authored lash stroke.
+        yy, xx = np.indices(paint.shape[:2])
+        centre = 615 if eye=='left' else 751
+        band = (np.abs(xx+x0-centre)<18) & (yy+y0>=321) & (yy+y0<=327)
+        gray = cv2.cvtColor(paint,cv2.COLOR_BGR2GRAY)
+        median = cv2.medianBlur(paint,5)
+        dark = cv2.cvtColor(median,cv2.COLOR_BGR2GRAY)
+        flecks = band & (dark<72) & (gray.astype(np.int16)>dark.astype(np.int16)+15)
+        paint[flecks] = median[flecks]
     return paint, mask, box
 
 

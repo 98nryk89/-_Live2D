@@ -237,8 +237,8 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
           case 'feature': {
             const surprise=P.Surprise>.5, smile=!surprise&&P.Smile>.5;
             let selected=-1;
-            if(e.group==='mouth')selected=surprise?98:smile?97:P.MouthOpen<=.015?-1:Math.round(P.MouthForm||0)*32+Math.max(1,Math.min(32,Math.round(P.MouthOpen*32)));
-            else if(e.group==='companion')selected=smile||(P.CompanionEyeOpen??1)<.5?1:-1;
+            if(e.group==='mouth')selected=surprise?98:smile&&this.rig.smileMouth!==false?97:P.MouthOpen<=.015?-1:Math.round(P.MouthForm||0)*32+Math.max(1,Math.min(32,Math.round(P.MouthOpen*32)));
+            else if(e.group==='companion')selected=(smile&&this.rig.smileMouth!==false)||(P.CompanionEyeOpen??1)<.5?1:-1;
             else {
               const open=P[e.group==='left'?'EyeROpen':'EyeLOpen'];
               if(this.rig.eyeMode==='native-blink'){

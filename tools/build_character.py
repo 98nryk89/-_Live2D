@@ -6,10 +6,10 @@ import sys,json,copy,hashlib,shutil
 import cv2,numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from native_artwork import NativeArtwork
-from character_features import mouth_sprites,mouth_axes
+from character_features import mouth_sprites
 from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS
 from live2d_ai.build import make_mesh
-from character_accessories import split_accessories
+from character_accessories import split_accessories, native_ruby
 from character_v_neck import split_original_neck
 from character_segmentation import segmentation_masks
 ROOT=Path(__file__).resolve().parents[1];P=ROOT/'projects/mukachi_kachi';OUT=P/'out';OUT.mkdir(exist_ok=True)
@@ -28,7 +28,8 @@ effects=[head,{'type':'translate','param':'BodyX','map':[[-1,-135,0],[0,0,0],[1,
 parts=[]
 segmentation=segmentation_masks(base)
 for name,mask in segmentation.items():cv2.imwrite(str(P/(name+'_foreground_mask.png')),mask)
-backed,accessories=split_accessories(base,P,clean=images['clean_backing'])
+ruby_mask,ruby_sprite,ruby_pivot,ruby_com=native_ruby(artwork)
+backed,accessories=split_accessories(base,P,clean=images['clean_backing'],ruby_mask=ruby_mask)
 def part(pid,im,x,y,selector=None,native_coords=False):
  tex=pid+'.png'
  step=6 if pid=='neck' else 4 if pid=='head' else 12
@@ -82,23 +83,24 @@ for eye in ['left','right']:
  for role,index in [('smile',41),('surprise',42)]:
   paint,mask,box=native_eye(images,artwork,eye,role)
   part('eye_'+eye+'_'+role,eye_sprite(paint,mask),box[0],box[1],(eye,index),native_coords=True)
-mouths,box,mouth_bounds=mouth_sprites(images,levels=32)
+mouths,box,mouth_bounds,mouth_angles=mouth_sprites(images,artwork.original,levels=32)
 for form,role in enumerate(['mouth_a','mouth_i','mouth_e']):
- for level in range(1,33):part(f'mouth_{form}_{level}',mouths[(role,level)],box[0],box[1],('mouth',form*32+level))
-for role,index in [('smile',97),('surprise',98)]:part('mouth_'+role,mouths[(role,32)],box[0],box[1],('mouth',index))
+ for level in range(1,33):part(f'mouth_{form}_{level}',mouths[(role,level)],box[0],box[1],('mouth',form*32+level),native_coords=True)
+part('mouth_surprise',mouths[('surprise',32)],box[0],box[1],('mouth',98),native_coords=True)
 (P/'mouth_feature_bounds.json').write_text(json.dumps(mouth_bounds,indent=2))
-(P/'mouth_angles.json').write_text(json.dumps(mouth_axes(images),indent=2))
+(P/'mouth_angles.json').write_text(json.dumps(mouth_angles,indent=2))
 # Separate dangling ornaments, fixed anchor stays on the head/body.
 physics=[]
 calibration=json.loads((ROOT/'reference_sources/webcam_0.12.2_accessories.json').read_text())
 for name,sprite,x,y,_,is_head in accessories:
- part(name,sprite,x,y)
+ part(name,*ruby_sprite,native_coords=True) if name=='earring_red' else part(name,sprite,x,y)
  es=parts[-1]['effects']
  if not is_head:es.pop(0)
  output='Phys_'+name
  # Keep the approved pendulum geometry in the registered rig coordinate system.
  definition={'mode':'gravity-pendulum','part':name,'output':output,**calibration[name],'parentHead':copy.deepcopy(head) if is_head else None,'bodyScale':[135,70],'gravity':2200,'dampingRatio':.24,'accelerationFilter':.045,'limitDegrees':65}
  definition['nativePivot'],definition['nativeCom']=artwork.to_native([definition['pivot'],definition['com']])
+ if name=='earring_red':definition['nativePivot'],definition['nativeCom']=ruby_pivot,ruby_com
  es.append({'type':'gravity-pendulum','definition':definition})
  physics.append(definition)
 
@@ -123,7 +125,7 @@ for id,label in [('Smile','笑顔'),('Surprise','驚き')]:param(id,0,1,0,label,
 param('CompanionEyeOpen',0,1,1,'熊の目');params[-1]['hidden']=True
 param('AccessoryGain',0,2,.10,'アクセサリーの揺れ量')
 for d in physics:params.append({'id':d['output'],'min':-65,'max':65,'default':0,'hidden':True})
-rig={'version':1,'name':'無価値価値','modelId':'mukachi_kachi','size':[W,H],'view':[-210,-115,1770,1400],'params':params,'parts':parts,'physics':physics,'eyeMode':'native-blink','blinkSteps':BLINK_STEPS,'original':'original.png'}
+rig={'version':1,'name':'無価値価値','modelId':'mukachi_kachi','size':[W,H],'view':[-210,-115,1770,1400],'params':params,'parts':parts,'physics':physics,'smileMouth':False,'eyeMode':'native-blink','blinkSteps':BLINK_STEPS,'original':'original.png'}
 (OUT/'rig.json').write_text(json.dumps(rig,ensure_ascii=False,separators=(',',':')))
 (P/'rig_spec.json').write_text(json.dumps({'method':'original painted neck; completed V head/neck/body layout','neck_connection':{'mesh':'neck','effect':neck_effect,'depth':float(neck_depth),'step':6,'reference':'reference_sources/v_completed_neck.json','materials':'projects/mukachi_kachi/v_neck_materials.json'},'companion_blink':{'period_seconds':4,'closed_eyes_source':'smile','independent':True},'head':head,'body_motion_px':[135,70],'independent_hair_physics':False,'hidden_region_backing':{'eyes':'native eye mask; authored half and closed poses','mouth':'neutral lip erased only','accessories':'supplied clean backing beneath isolated ornaments'},'mouth_steps':32,'eyes':'native open pose and 20 interpolated eye-only frames','accessory_physics':{'mode':'gravity-pendulum','gravity_axis':'+Y','gravity':2200,'damping_ratio':.24,'limits_degrees':65,'motion_gain_default':.10},'accessories':[a[0] for a in accessories],'limitations':['Original neck pixels preserved; V-style weighting; appearance requires review; long hidden hair not reconstructed','Input closed-mouth misclassification remains an unverified baseline issue','Source silhouette colour fringe retained; local hidden ornament backing reconstructed']},ensure_ascii=False,indent=2))
 print('built',len(parts),'mesh layers; source SHA',hashlib.sha256((ROOT/'character_materials/mukachi_kachi/base_front.png').read_bytes()).hexdigest())
