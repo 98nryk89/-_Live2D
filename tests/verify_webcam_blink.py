@@ -70,6 +70,27 @@ def main():
         def capture():
             return Image.open(io.BytesIO(page.locator('#c').screenshot())).convert('RGB')
 
+        pulse = page.evaluate('''()=>{
+            M.reset();
+            window.t=new L2DTracker(M);
+            t.updateEyes(.95,0,0);
+            t.updateEyes(0,0,33);
+            const samples=[];
+            for(let i=0;i<30;i++){
+                M.render(1/60);
+                samples.push([M.lidMotion.EyeLOpen.closed,M.lidMotion.EyeROpen.closed,
+                    M.byId.eye_right_0._opacity]);
+            }
+            M.reset(); M.renderStill();
+            return samples;
+        }''')
+        full = [i for i, (left, right, visible) in enumerate(pulse) if left == 1 and visible == 1]
+        assert full and 3 <= full[0] <= 10, pulse
+        assert len(full) >= 2
+        assert all(right == 0 for _, right, _ in pulse)
+        assert pulse[-1][:2] == [0, 0]
+        page.evaluate('window.t=new L2DTracker(M);feed(0);t.calibrate();feed(33)')
+
         neutral = capture()
         original = Image.open(ROOT/'character_materials/mukachi_kachi/base_front.png').convert('RGBA')
         expected = Image.new('RGBA', original.size, 'white')
@@ -182,7 +203,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.7'
+    proof = ROOT / 'docs/verification/repair_0.14.8'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):

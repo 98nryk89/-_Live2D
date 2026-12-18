@@ -147,6 +147,10 @@
       this.lastEyeTime = tsMs;
       for (const [key, blink] of [['EyeLOpen', blinkLeft], ['EyeROpen', blinkRight]]) {
         const target = clamp(1 - (blink - .15) / .5, 0, 1);
+        if (this.m.rig.eyeMode==='native-blink') {
+          this.m.setParam(key,target);
+          continue;
+        }
         const prev = this.state[key] ?? 1;
         const amount = 1 - Math.exp(-dt / (target < prev ? .018 : .03));
         this.state[key] = prev + (target - prev) * amount;

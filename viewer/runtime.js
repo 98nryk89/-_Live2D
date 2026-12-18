@@ -137,10 +137,15 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
 
     setParam(id, v) {
       const d = this.paramDefs[id]; if (!d) return;
-      this.params[id] = clamp(v, d.min, d.max);
+      const next = clamp(v,d.min,d.max);
+      if (this.rig.eyeMode==='native-blink' && (id==='EyeLOpen'||id==='EyeROpen') &&
+          this.params[id]>.02 && next<=.02) {
+        (this.pendingBlinks ??= new Set()).add(id);
+      }
+      this.params[id] = next;
     }
     setParams(o) { for (const k in o) this.setParam(k, o[k]); }
-    reset() { this.companionPhase=0;this.eyeFrame={left:2,right:2};for (const p of this.rig.params) this.params[p.id] = p.default; for (const s of this.phys) { s.a = 0; s.av = 0; s.prevIn=0; s.prevInV=0;s.pendulum=null; } this._sleeveState = null; }
+    reset() { this.lidMotion=null; this.pendingBlinks?.clear(); this.companionPhase=0;this.eyeFrame={left:2,right:2};for (const p of this.rig.params) this.params[p.id] = p.default; for (const s of this.phys) { s.a = 0; s.av = 0; s.prevIn=0; s.prevInV=0;s.pendulum=null; } this._sleeveState = null; }
 
     // ---- animation drivers ------------------------------------------------
     _drive(dt) {
@@ -240,9 +245,13 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
             if(e.group==='mouth')selected=surprise?98:smile&&this.rig.smileMouth!==false?97:P.MouthOpen<=.015?-1:Math.round(P.MouthForm||0)*32+Math.max(1,Math.min(32,Math.round(P.MouthOpen*32)));
             else if(e.group==='companion')selected=(smile&&this.rig.smileMouth!==false)||(P.CompanionEyeOpen??1)<.5?1:-1;
             else {
-              const open=P[e.group==='left'?'EyeROpen':'EyeLOpen'];
+              const eye=e.group==='left'?'EyeROpen':'EyeLOpen';
+              const open=P[eye];
               if(this.rig.eyeMode==='native-blink'){
-                const level=Math.round(clamp(open,0,1)*this.rig.blinkSteps);
+                const value=this.lidMotion?.[eye];
+                const v=value ? value.closed : 1-open;
+                const eased=value ? .55*v+.45*v*v*(3-2*v) : v;
+                const level=Math.round((1-eased)*this.rig.blinkSteps);
                 selected=smile?41:level<this.rig.blinkSteps?level:surprise?42:-1;
               }else if(this.rig.eyeMode==='authored-three-poses'){
                 let state=this.eyeFrame[e.group]??2;
@@ -396,7 +405,38 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       gl.drawElements(this.wire ? gl.LINES : gl.TRIANGLES, part._idx.length, gl.UNSIGNED_SHORT, 0);
     }
 
-    render() {
+    advanceLids(dt) {
+      if (this.rig.eyeMode!=='native-blink') return;
+      if (dt==null) {
+        // Single-frame previews and tests can address any pose exactly.
+        this.lidMotion=null;
+        this.pendingBlinks?.clear();
+        return;
+      }
+      this.lidMotion ??= {};
+      for (const id of ['EyeLOpen','EyeROpen']) {
+        const state = this.lidMotion[id] ??= {closed:0, completing:false, hold:0};
+        let target = 1-clamp(this.params[id],0,1);
+        if ((target>=.98 || this.pendingBlinks?.has(id)) && state.closed<.97) {
+          state.completing=true;
+        }
+        this.pendingBlinks?.delete(id);
+        if (state.completing || state.hold>0) target=1;
+        if (state.hold>0) state.hold=Math.max(0,state.hold-dt);
+        const delta=target-state.closed;
+        const speed=dt/(delta>0?.096:.148);
+        const easing=Math.abs(delta)*(1-Math.exp(-dt/.014))+.025;
+        state.closed+=Math.sign(delta)*Math.min(Math.abs(delta),speed,easing);
+        if (state.completing && state.closed>=.999) {
+          state.closed=1;
+          state.completing=false;
+          state.hold=.018;
+        }
+      }
+    }
+
+    render(dt) {
+      this.advanceLids(dt);
       const gl = this.gl; this.resize();
       const [W, H] = this.rig.size, cw = this.canvas.width, ch = this.canvas.height;
       const view = this.opts.view || [0, 0, W, H];       // x,y,w,h of image shown
@@ -444,7 +484,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       let last = performance.now();
       const loop = now => {
         const dt = Math.min((now - last) / 1000, 0.05); last = now;
-        this._drive(dt); this.render();
+        this._drive(dt); this.render(dt);
         this._raf = requestAnimationFrame(loop);
       };
       this._raf = requestAnimationFrame(loop);

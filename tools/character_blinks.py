@@ -143,6 +143,16 @@ def register_corners(paint, x0, source, target, upper_lid):
     return cv2.remap(paint,(x+dx*mix).astype(np.float32),y,cv2.INTER_LINEAR)
 
 
+def curve_near_closed(paint, upper, corners, x0):
+    # Shape the nearly closed lash into an arc before the final closed pose.
+    # Move the ends only vertically and concentrate the change at the lash.
+    y,x = np.indices(paint.shape[:2],dtype=np.float32)
+    midpoint = (corners[0]+corners[1])/2-x0
+    distance = np.clip(np.abs(x-midpoint)/((corners[1]-corners[0])/2),0,1)
+    band = np.clip(1-np.abs(y-upper-3)/8,0,1)
+    return cv2.remap(paint,x,y-4*distance**2*band,cv2.INTER_LINEAR)
+
+
 def blink_sprites(images, artwork, eye):
     sources, upper_path, lower = LIDS[eye]
     corners = CORNERS[eye]
@@ -160,7 +170,10 @@ def blink_sprites(images, artwork, eye):
                       & (cv2.cvtColor(paint,cv2.COLOR_BGR2GRAY)<165))
             erase = cv2.dilate(shadow.astype(np.uint8),np.ones((3,3),np.uint8))
             paint = cv2.inpaint(paint,erase,3,cv2.INPAINT_TELEA)
-        artwork_poses.append((warp_lid(paint,source_lid,lid),lid))
+        adjusted = warp_lid(paint,source_lid,lid)
+        if role=='half_front_3':
+            adjusted = curve_near_closed(adjusted,top,corners[-1],box[0])
+        artwork_poses.append((adjusted,lid))
     original = artwork.original[box[1]:box[3],box[0]:box[2],:3]
     # Align lid strokes before blending each pair; all three supplied
     # intermediate drawings are complete keyframes in the resulting strip.
