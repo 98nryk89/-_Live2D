@@ -1,5 +1,6 @@
 """Drive the standalone webcam build with recorded-style detector responses."""
 import io
+import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +20,8 @@ def main():
         page.add_init_script('''Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{
             value:async()=>[{kind:'videoinput',deviceId:'usb',label:'USB Camera'}]
         })''')
-        page.goto('http://127.0.0.1:8765/mukachi_kachi_webcam.html?still=1')
+        port = os.environ.get('WEBCAM_TEST_PORT', '8765')
+        page.goto(f'http://127.0.0.1:{port}/mukachi_kachi_webcam.html?still=1')
         page.wait_for_function('window.READY===true')
         page.wait_for_function("document.querySelector('#camera_device option[value=usb]')")
         page.select_option('#camera_device','usb')
@@ -155,7 +157,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.5'
+    proof = ROOT / 'docs/verification/repair_0.14.6'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):

@@ -17,8 +17,11 @@ images={p.stem:cv2.imread(str(p),-1) for p in (P/'aligned_revised').glob('*.png'
 original_path=ROOT/'character_materials/mukachi_kachi/base_front.png'
 artwork=NativeArtwork(cv2.imread(str(original_path),-1),base,np.load(P/'aligned_revised/offsets.npy'))
 shutil.copyfile(original_path,OUT/'original.png')
-closed_path=original_path.with_name('eyes_closed_front.png')
-images['closed_front']=align_closed(artwork.original,cv2.imread(str(closed_path),-1))
+for role,filename in [('closed_front','eyes_closed_clean.png'),('open_front','eyes_open_clean.png')]:
+ pose_path=original_path.with_name(filename)
+ images[role]=cv2.imread(str(pose_path),-1)
+ if images[role] is None or images[role].shape!=artwork.original.shape:
+  raise ValueError(f'Expected a matching RGBA illustration: {pose_path}')
 for stage in range(1,4):
  half_path=original_path.with_name(f'eyes_half_front_{stage}.png')
  images[f'half_front_{stage}']=align_closed(artwork.original,cv2.imread(str(half_path),-1))

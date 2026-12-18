@@ -84,3 +84,9 @@ python tools/export_webcam.py
 添付された3枚を開きの大きい順に `eyes_half_front_1.png`、`eyes_half_front_2.png`、`eyes_half_front_3.png` として原本のまま保存しました。それぞれを前髪で位置合わせし、目頭と目尻を開眼時の位置に揃えています。開眼、半目3段階、閉眼を24段階でつなぎ、下まぶたを基準に上まぶたを下げます。
 
 [開眼から閉眼までの描画](verification/repair_0.14.5/eyelids.jpg)
+
+## 0.14.6のまぶたと前髪
+
+新しい閉眼・開眼の透過PNGは `eyes_closed_clean.png` と `eyes_open_clean.png` に保存しました。前髪を外した閉眼画像からまぶたを採り、目元が整えられた開眼画像は開き際の差分に使います。正面原本上で目尻とまぶたに重なる毛先を指定し、瞬きの差分を作った後でその範囲を保護します。半目3枚で開き具合をつなぎます。
+
+[まぶたの描画](verification/repair_0.14.6/eyelids.jpg)
