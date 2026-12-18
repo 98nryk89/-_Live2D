@@ -29,14 +29,14 @@ HAIR = {
 FOREGROUND_HAIR = {
     'left': [
         [(559,279),(567,279),(569,287),(572,295),(575,301),(574,305),
-         (573,309),(577,313),(584,317),(588,324),(593,334),(589,339),
+         (573,309),(579,313),(585,317),(590,324),(594,334),(589,339),
          (557,339),(557,279)],
         [(595,280),(603,280),(603,290),(601,296),(600,298),(598,298),
          (599,293),(598,287)],
     ],
     'right': [
-        [(794,279),(819,279),(819,340),(772,340),(779,333),(784,324),
-         (788,317),(793,312),(800,308),(798,306),(798,300),(798,292)],
+        [(794,279),(819,279),(819,340),(772,340),(777,333),(782,324),
+         (787,317),(793,312),(800,308),(798,306),(798,300),(798,292)],
         [(749,280),(758,280),(762,288),(765,295),(766,297),(765,298),
          (763,297),(759,293),(754,287)],
         [(695,280),(703,284),(711,291),(718,297),(716,301),(709,298),
@@ -205,5 +205,12 @@ def foreground_hair(artwork, eye):
     for polygon in polygons:
         cv2.fillPoly(matte,[np.asarray(polygon,np.int32)-[x,y]],255)
     sprite = artwork.original[y:y+h+4,x:x+w+4].copy()
+    if eye=='left':
+        # The dark tip at this intersection belongs to the old open lash.
+        # Leave it in the eye layer, keeping the pale strand around it.
+        yy,xx = np.indices(matte.shape)
+        junction = (xx+x>=571)&(xx+x<=578)&(yy+y>=305)&(yy+y<=311)
+        ink = cv2.cvtColor(sprite[:,:,:3],cv2.COLOR_BGR2GRAY)<95
+        matte[junction&ink] = 0
     sprite[:,:,3] = np.minimum(sprite[:,:,3],cv2.GaussianBlur(matte,(3,3),.55))
     return sprite,x,y

@@ -137,15 +137,10 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
 
     setParam(id, v) {
       const d = this.paramDefs[id]; if (!d) return;
-      const next = clamp(v,d.min,d.max);
-      if (this.rig.eyeMode==='native-blink' && (id==='EyeLOpen'||id==='EyeROpen') &&
-          this.params[id]>.02 && next<=.02) {
-        (this.pendingBlinks ??= new Set()).add(id);
-      }
-      this.params[id] = next;
+      this.params[id] = clamp(v,d.min,d.max);
     }
     setParams(o) { for (const k in o) this.setParam(k, o[k]); }
-    reset() { this.lidMotion=null; this.pendingBlinks?.clear(); this.companionPhase=0;this.eyeFrame={left:2,right:2};for (const p of this.rig.params) this.params[p.id] = p.default; for (const s of this.phys) { s.a = 0; s.av = 0; s.prevIn=0; s.prevInV=0;s.pendulum=null; } this._sleeveState = null; }
+    reset() { this.lidMotion=null; this.companionPhase=0;this.eyeFrame={left:2,right:2};for (const p of this.rig.params) this.params[p.id] = p.default; for (const s of this.phys) { s.a = 0; s.av = 0; s.prevIn=0; s.prevInV=0;s.pendulum=null; } this._sleeveState = null; }
 
     // ---- animation drivers ------------------------------------------------
     _drive(dt) {
@@ -408,30 +403,17 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
     advanceLids(dt) {
       if (this.rig.eyeMode!=='native-blink') return;
       if (dt==null) {
-        // Single-frame previews and tests can address any pose exactly.
         this.lidMotion=null;
-        this.pendingBlinks?.clear();
         return;
       }
       this.lidMotion ??= {};
       for (const id of ['EyeLOpen','EyeROpen']) {
-        const state = this.lidMotion[id] ??= {closed:0, completing:false, hold:0};
-        let target = 1-clamp(this.params[id],0,1);
-        if ((target>=.98 || this.pendingBlinks?.has(id)) && state.closed<.97) {
-          state.completing=true;
-        }
-        this.pendingBlinks?.delete(id);
-        if (state.completing || state.hold>0) target=1;
-        if (state.hold>0) state.hold=Math.max(0,state.hold-dt);
+        const state=this.lidMotion[id] ??= {closed:0};
+        const target=1-clamp(this.params[id],0,1);
         const delta=target-state.closed;
-        const speed=dt/(delta>0?.096:.148);
-        const easing=Math.abs(delta)*(1-Math.exp(-dt/.014))+.025;
-        state.closed+=Math.sign(delta)*Math.min(Math.abs(delta),speed,easing);
-        if (state.completing && state.closed>=.999) {
-          state.closed=1;
-          state.completing=false;
-          state.hold=.018;
-        }
+        // Follow the measured aperture with the same speed in each direction.
+        // A new camera sample can reverse it immediately.
+        state.closed+=Math.sign(delta)*Math.min(Math.abs(delta),dt/.032);
       }
     }
 

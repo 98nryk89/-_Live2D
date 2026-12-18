@@ -70,25 +70,39 @@ def main():
         def capture():
             return Image.open(io.BytesIO(page.locator('#c').screenshot())).convert('RGB')
 
-        pulse = page.evaluate('''()=>{
-            M.reset();
-            window.t=new L2DTracker(M);
-            t.updateEyes(.95,0,0);
-            t.updateEyes(0,0,33);
-            const samples=[];
-            for(let i=0;i<30;i++){
-                M.render(1/60);
-                samples.push([M.lidMotion.EyeLOpen.closed,M.lidMotion.EyeROpen.closed,
-                    M.byId.eye_right_0._opacity]);
-            }
-            M.reset(); M.renderStill();
-            return samples;
+        grouped = page.evaluate('''()=>{
+            M.reset();window.t=new L2DTracker(M);
+            const steps=[[.95,0,0],[.95,.95,33],[0,.95,66],[0,0,99]];
+            return steps.map(([l,r,timestamp])=>{
+                t.updateEyes(l,r,timestamp);M.render(1/60);
+                return [M.params.EyeLOpen,M.params.EyeROpen,
+                    M.lidMotion.EyeLOpen.closed,M.lidMotion.EyeROpen.closed];
+            });
         }''')
-        full = [i for i, (left, right, visible) in enumerate(pulse) if left == 1 and visible == 1]
-        assert full and 3 <= full[0] <= 10, pulse
-        assert len(full) >= 2
-        assert all(right == 0 for _, right, _ in pulse)
-        assert pulse[-1][:2] == [0, 0]
+        assert grouped[0] == [1,1,0,0]
+        assert grouped[1][:2] == grouped[2][:2] == [0,0]
+        assert all(left==right for _,_,left,right in grouped)
+        assert grouped[3][:2] == [1,1]
+
+        wink = page.evaluate('''()=>{
+            M.reset();window.t=new L2DTracker(M);
+            t.updateEyes(.95,0,0);
+            t.updateEyes(.95,0,33);
+            t.updateEyes(.95,0,66);
+            M.render(1/60);
+            const closing=[M.lidMotion.EyeLOpen.closed,M.lidMotion.EyeROpen.closed];
+            M.render(1/60);
+            const closed=M.lidMotion.EyeLOpen.closed;
+            t.updateEyes(0,0,99);
+            M.render(1/60);
+            const open=M.lidMotion.EyeLOpen.closed;
+            M.reset();M.renderStill();
+            return {closing,closed,open};
+        }''')
+        assert wink['closing'][0] > 0 and wink['closing'][1] == 0
+        assert wink['closed'] == 1
+        assert abs(wink['closing'][0] - (1-wink['open'])) < 1e-6
+
         page.evaluate('window.t=new L2DTracker(M);feed(0);t.calibrate();feed(33)')
 
         neutral = capture()
@@ -203,7 +217,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.8'
+    proof = ROOT / 'docs/verification/repair_0.14.9'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):

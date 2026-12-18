@@ -27,6 +27,39 @@
     };
   }
 
+  // Detector samples for the two eyes can cross the blink threshold one
+  // camera frame apart. Classify once at onset, then follow the live sample.
+  function pairBlinkInput(state,left,right,time) {
+    const closing = .78, reopened = .84, pairingMs = 45;
+    if (state.mode==='paired') {
+      if (Math.min(left,right)>=reopened) state.mode=null;
+      const shared = Math.min(left,right);
+      return [shared,shared];
+    }
+    if (state.mode==='single') {
+      if (Math.min(left,right)>=reopened) state.mode=null;
+      return [left,right];
+    }
+    const starts = left<=closing || right<=closing;
+    if (!state.first && !starts) return [left,right];
+    state.first ??= {time,left:1,right:1};
+    const first = state.first;
+    if (time-first.time <= pairingMs) {
+      first.left=Math.min(first.left,left);
+      first.right=Math.min(first.right,right);
+      if (first.left<=closing && first.right<=closing) {
+        state.first=null;
+        state.mode='paired';
+        const shared=Math.min(first.left,first.right);
+        return [shared,shared];
+      }
+      if (time-first.time < pairingMs) return state.previous || [1,1];
+    }
+    state.first=null;
+    state.mode='single';
+    return [Math.min(left,first.left),Math.min(right,first.right)];
+  }
+
   function cameraMessage(error) {
     if(error?.name==='CameraContextError')return error.message;
     if(error?.cameraStage==='camera'){
@@ -46,6 +79,7 @@
       this.neutral = { yaw: 0, pitch: 0.45, rotation: null };
       this.bodySample = null; this.bodyNeutral = null;
       this.raw = null; this.state = {}; this.running = false;
+      this.eyePair = {};
       this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
       this.surpriseHold = 0; this.surpriseRelease = 0; this.autoSurprised = false;
@@ -104,6 +138,7 @@
     calibrate() {
       if (!this.bodySample) return;
       this.bodyNeutral = this.bodySample;
+      this.eyePair = {};
       if (this.raw) this.neutral = { ...this.raw };
       for (const key of ['BodyX','BodyY','AngleX','AngleY','AngleZ']) this.state[key] = 0;
       this.m.setParams({ BodyX: 0, BodyY: 0, AngleX: 0, AngleY: 0, AngleZ: 0 });
@@ -145,16 +180,18 @@
     updateEyes(blinkLeft, blinkRight, tsMs) {
       const dt = this.lastEyeTime == null ? 1/30 : clamp((tsMs-this.lastEyeTime)/1000,0,.1);
       this.lastEyeTime = tsMs;
-      for (const [key, blink] of [['EyeLOpen', blinkLeft], ['EyeROpen', blinkRight]]) {
-        const target = clamp(1 - (blink - .15) / .5, 0, 1);
-        if (this.m.rig.eyeMode==='native-blink') {
-          this.m.setParam(key,target);
-          continue;
-        }
-        const prev = this.state[key] ?? 1;
-        const amount = 1 - Math.exp(-dt / (target < prev ? .018 : .03));
-        this.state[key] = prev + (target - prev) * amount;
-        this.m.setParam(key, this.state[key]);
+      const open = blink => clamp(1 - (blink - .15)/.5,0,1);
+      const left=open(blinkLeft), right=open(blinkRight);
+      if (this.m.rig?.eyeMode==='native-blink') {
+        const values=pairBlinkInput(this.eyePair,left,right,tsMs);
+        this.eyePair.previous=values;
+        this.m.setParams({EyeLOpen:values[0],EyeROpen:values[1]});
+        return;
+      }
+      for (const [key,target] of [['EyeLOpen',left],['EyeROpen',right]]) {
+        const previous=this.state[key] ?? 1;
+        this.state[key]=previous+(target-previous)*(1-Math.exp(-dt/(target<previous?.018:.03)));
+        this.m.setParam(key,this.state[key]);
       }
     }
 
@@ -162,6 +199,7 @@
     feed(source, tsMs) {
       const res = this.landmarker.detectForVideo(source, tsMs);
       if (!res.faceLandmarks || !res.faceLandmarks.length) {
+        this.eyePair = {};
         if (this.opts.autoSmile) this.setAutoSmile(true);
         if (this.opts.autoSurprise) this.setAutoSurprise(true);
         return false;
