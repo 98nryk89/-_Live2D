@@ -135,7 +135,7 @@
     "accessories": "supplied clean backing beneath isolated ornaments"
   },
   "mouth_steps": 32,
-  "eyes": "frontal open and closed poses connected by 20 eye-only frames",
+  "eyes": "frontal open and closed poses plus three supplied intermediate shapes, 24 frames",
   "accessory_physics": {
     "mode": "gravity-pendulum",
     "gravity_axis": "+Y",

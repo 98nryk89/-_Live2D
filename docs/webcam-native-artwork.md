@@ -78,3 +78,9 @@ python tools/export_webcam.py
 口は両参考版と同様、正面記録時の口の入力値を基準にします。小さな開口を早めに拾い、口形を切り替える前に約50 msの継続を確認します。小さな開口では閉じ口の幅と位置から動き始め、開き切ったときは調整済みの原画口形を使用します。笑い目のキーは目元だけに作用します。
 
 [上まぶたが降りる途中の描画](verification/repair_0.14.4/eyelids.jpg) · [口形の比較](verification/repair_0.14.4/features.jpg)
+
+## 0.14.5の半目差分
+
+添付された3枚を開きの大きい順に `eyes_half_front_1.png`、`eyes_half_front_2.png`、`eyes_half_front_3.png` として原本のまま保存しました。それぞれを前髪で位置合わせし、目頭と目尻を開眼時の位置に揃えています。開眼、半目3段階、閉眼を24段階でつなぎ、下まぶたを基準に上まぶたを下げます。
+
+[開眼から閉眼までの描画](verification/repair_0.14.5/eyelids.jpg)

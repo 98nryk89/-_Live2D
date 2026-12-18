@@ -2,19 +2,20 @@
 import cv2
 import numpy as np
 
-BLINK_STEPS = 20
+BLINK_STEPS = 24
+POSES = ('closed_front', 'half_front_3', 'half_front_2', 'half_front_1', 'base')
 # Native masks follow the eye sockets. The front locks and cheek star remain
 # on the base artwork, including where they touch the edges of the eyes.
 EYES = {
     'left': ((568, 283, 663, 342), [
-        (572,309),(580,302),(592,295),(600,293),(615,291),(640,292),
-        (647,298),(651,307),(656,319),(650,329),(635,335),
-        (611,335),(595,330),(583,320),
+        (569,306),(580,302),(592,295),(600,293),(615,291),(640,292),
+        (647,298),(654,306),(660,319),(655,329),(635,335),
+        (611,335),(589,332),(572,328),(569,319),
     ]),
-    'right': ((697, 282, 801, 342), [
-        (705,316),(710,305),(723,295),(739,292),(758,291),(771,294),
-        (779,302),(791,304),(796,310),(787,318),(780,327),(768,331),
-        (750,334),(724,333),(711,326),
+    'right': ((697, 282, 808, 342), [
+        (701,319),(704,309),(710,305),(723,295),(739,292),(758,291),(771,294),
+        (779,302),(791,302),(803,305),(804,321),(789,329),(768,331),
+        (750,334),(724,333),(702,329),
     ]),
 }
 # Foreground strands traced on the new PNG, inside the socket boundary.
@@ -30,13 +31,16 @@ OPEN_LASH = {
     'right': [(704,316),(716,307),(730,300),(748,296),(768,299),
               (788,298),(797,306),(800,310),(788,316),(770,311),(738,311),(716,320)],
 }
-# Measured upper and lower lid rows in the two native eye crops.
-LIDS = {
-    # Authored closed stroke, closed stroke placed at the lower lid, open aperture.
-    'left': ((31,37),(37,43),(17,43)),
-    'right': ((30,37),(37,44),(18,44)),
+# Measured lash tips in the aligned PNGs, from closed to open.
+CORNERS = {
+    'left': ((587,650),(585,655),(579,652),(575,652),(574,653)),
+    'right': ((719,783),(719,789),(718,792),(718,795),(716,796)),
 }
-
+# Source lid rows within the crop, and the normalized upper-lid path.
+LIDS = {
+    'left': (((32,39),(32,43),(33,43),(24,43),(17,43)), (37,34,30,24,17), 43),
+    'right': (((31,38),(33,44),(34,44),(27,44),(18,44)), (38,35,31,25,18), 44),
+}
 
 def align_closed(original, closed):
     """Align the supplied closed face using features above the eyes."""
@@ -67,7 +71,7 @@ def native_eye(images, artwork, eye, role):
     base_paint = artwork.original[region][:,:,:3]
     if role == 'base':
         paint = base_paint.copy()
-    elif role == 'closed_front':
+    elif role == 'closed_front' or role.startswith('half_front_'):
         paint = images[role][region][:,:,:3].copy()
     else:
         paint = cv2.remap(images[role][:,:,:3], artwork.x[region], artwork.y[region],
@@ -83,8 +87,10 @@ def native_eye(images, artwork, eye, role):
     # The dark-pixel test leaves light strands and surrounding skin intact.
     ink = (lash>0) & (cv2.cvtColor(base_paint,cv2.COLOR_BGR2GRAY)<130)
     core = cv2.dilate(ink.astype(np.uint8),np.ones((3,3),np.uint8))
-    feather = cv2.GaussianBlur(core.astype(np.float32),(5,5),1)
-    mask = np.maximum(mask,np.maximum(core,feather))
+    distance = cv2.distanceTransform(1-core,cv2.DIST_L2,5)
+    feather = np.clip(1-distance/5,0,1)
+    feather = feather*feather*(3-2*feather)
+    mask = np.maximum(mask,feather)
 
     return paint, mask, box
 
@@ -96,38 +102,46 @@ def eye_sprite(paint, mask):
 def warp_lid(paint, source, target):
     height, width = paint.shape[:2]
     yy, xx = np.indices((height,width), dtype=np.float32)
-    centre = np.clip(np.minimum(xx[0], width-1-xx[0])/16, 0, 1)
+    centre = np.clip(np.minimum(xx[0], width-1-xx[0])/5, 0, 1)
     for x, weight in enumerate(centre):
         upper, lower = np.asarray(source)+(np.asarray(target)-source)*weight
-        yy[:,x] = np.interp(yy[:,x], [0,upper,lower,height-1], [0,*source,height-1])
+        yy[:,x] = np.interp(yy[:,x], [0,8,upper,lower,height-1], [0,8,*source,height-1])
     return cv2.remap(paint, xx, yy, cv2.INTER_LINEAR)
 
 
+def register_corners(paint, x0, source, target, upper_lid):
+    # Match each authored pose to the open eye's two lash tips. The mapping
+    # is fixed per pose, and interpolation never changes those x coordinates.
+    y, x = np.indices(paint.shape[:2],dtype=np.float32)
+    width = paint.shape[1]
+    anchors = [0,target[0]-x0,target[1]-x0,width-1]
+    samples = [0,source[0]-x0,source[1]-x0,width-1]
+    dx = np.interp(x,anchors,samples)-x
+    # Keep the forehead and the strands above the eyelash in their original
+    # positions. Width correction only applies around the moving eye.
+    mix = np.clip((y-(upper_lid-10))/6,0,1)
+    mix *= np.clip((upper_lid+26-y)/7,0,1)
+    return cv2.remap(paint,(x+dx*mix).astype(np.float32),y,cv2.INTER_LINEAR)
+
+
 def blink_sprites(images, artwork, eye):
-    closed, mask, box = native_eye(images, artwork, eye, 'closed_front')
-    opened, _, _ = native_eye(images, artwork, eye, 'base')
-    source_lid, closed_lid, open_lid = LIDS[eye]
-    # Both endpoints share a lower edge. Move the supplied closed stroke down
-    # once, keeping the hair and the edges of the eye patch in place.
-    closed = warp_lid(closed,source_lid,closed_lid)
-    rows = np.arange(mask.shape[0])[:,None,None]
-    columns = np.arange(mask.shape[1])
-    centre = np.clip(np.minimum(columns,mask.shape[1]-1-columns)/16,0,1)[None,:,None]
+    sources, upper_path, lower = LIDS[eye]
+    corners = CORNERS[eye]
+    artwork_poses = []
+    for role, source_lid, top, source_corners in zip(POSES,sources,upper_path,corners,strict=True):
+        paint, mask, box = native_eye(images,artwork,eye,role)
+        paint = register_corners(paint,box[0],source_corners,corners[-1],source_lid[0])
+        lid = (top,lower)
+        artwork_poses.append((warp_lid(paint,source_lid,lid),lid))
+    # Align lid strokes before blending each pair; all three supplied
+    # intermediate drawings are complete keyframes in the resulting strip.
     frames = []
-    for i in range(BLINK_STEPS):
-        openness = i/BLINK_STEPS
-        top = closed_lid[0]+(open_lid[0]-closed_lid[0])*openness
-        lid = (top,open_lid[1])
-        before = warp_lid(closed,closed_lid,lid)
-        after = warp_lid(opened,open_lid,lid)
-        real_top = open_lid[0]+(top-open_lid[0])*centre
-        # Preserve the pupil and lower lid beneath the descending upper lid.
-        # A narrow transition at the lash avoids a visible hard mask edge.
-        aperture = np.clip((rows-real_top-5)/4,0,1)
-        aperture *= min(1,openness*5)
-        near_open = np.clip((openness-.78)/.22,0,1)
-        blend = max(openness,near_open)
-        ink = before*(1-blend)+after*blend
-        paint = np.rint(ink*(1-aperture)+opened*aperture).astype(np.uint8)
-        frames.append(eye_sprite(paint,mask))
-    return frames, box
+    steps = BLINK_STEPS//(len(POSES)-1)
+    for (start,start_lid),(end,end_lid) in zip(artwork_poses,artwork_poses[1:]):
+        for i in range(steps):
+            amount = i/steps
+            lid = (start_lid[0]+(end_lid[0]-start_lid[0])*amount,lower)
+            before = warp_lid(start,start_lid,lid)
+            after = warp_lid(end,end_lid,lid)
+            frames.append(eye_sprite(cv2.addWeighted(before,1-amount,after,amount,0),mask))
+    return frames,box
