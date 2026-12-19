@@ -16,6 +16,36 @@ COMPANION_TAIL_NATIVE = [
  [326,473],[359,473],[377,495],[396,498],[399,530],[410,549],
  [391,549],[380,550],[372,548],[363,548],[356,550],[343,541],[326,534],
 ]
+# Frontal attachment to the bear's body, and the shoulder beneath it.
+TAIL_REPLACEMENT_NATIVE = [
+ [326,473],[371,473],[383,498],[386,503],[382,514],[383,527],
+ [386,537],[393,546],[400,549],[379,550],[370,547],[361,547],
+ [355,550],[326,548],
+]
+
+
+def replace_companion_tail(original, reference):
+ if reference is None or reference.shape != original.shape:
+  raise ValueError('Expected a matching RGBA companion tail reference')
+ x0,y0,x1,y1=326,473,401,551
+ matte=np.zeros((y1-y0,x1-x0),np.uint8)
+ cv2.fillPoly(matte,[np.asarray(TAIL_REPLACEMENT_NATIVE,np.int32)-[x0,y0]],255)
+ edited=original.copy()
+ # Align the seam to the current bear before transferring the tail only.
+ dst=edited[y0:y1,x0:x1]
+ donor=reference[y0:y1,x0+12:x1+12]
+ yy,xx=np.indices(matte.shape)
+ right=np.max(np.where(matte>0,xx,0),axis=1)[:,None]
+ # Keep the exposed outline from the reference. Blend only the join with
+ # the existing bear and the gold shoulder, where both images are opaque.
+ solid=(dst[:,:,3]>225)&(donor[:,:,3]>225)
+ seam=np.minimum(np.clip((right-xx)/4,0,1),np.clip((549-(yy+y0))/5,0,1))
+ weight=np.where(solid,seam,1)*(matte>0)
+ weight[yy+y0>=549]=0
+ dst[:]=np.rint(dst*(1-weight[:,:,None])+donor*weight[:,:,None]).astype(np.uint8)
+ return edited
+
+
 HEAD_EARS={
  'head_ear_left':[[482,145],[482,132],[486,119],[495,110],[507,105],[521,101],[535,102],[547,106],[560,114],[568,124],[571,134],[564,146],[557,158],[549,170],[539,181],[529,190],[513,186],[502,178],[491,164],[485,154]],
  'head_ear_right':[[764,123],[772,111],[784,102],[797,96],[812,96],[826,99],[839,108],[847,120],[851,135],[848,150],[840,162],[827,172],[815,181],[798,182],[785,172],[776,158],[769,141]]}

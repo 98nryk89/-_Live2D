@@ -26,6 +26,12 @@ def main():
         page.wait_for_function('window.READY===true')
         assert page.locator('#surprise, #a_surprise').count() == 0
         assert page.evaluate("!('Surprise' in M.params) && M.parts.every(p=>!p.id.includes('surprise'))")
+        assert page.evaluate("""()=>{
+            const startup=M.params.AccessoryGain;
+            M.setParam('AccessoryGain',1.3);
+            document.querySelector('#reset').click();
+            return startup===.25 && M.params.AccessoryGain===.25;
+        }""")
         canvas_before = page.evaluate('M.canvas.toDataURL()')
         page.click('#bg_obs')
         assert page.locator('#bg_obs').get_attribute('aria-pressed') == 'true'
@@ -123,6 +129,7 @@ def main():
         expected.alpha_composite(original)
         outer = np.ones((original.height,original.width),dtype=bool)
         outer[274:346,550:824] = False
+        outer[473:551,326:401] = False
         assert np.abs(np.asarray(expected.convert('RGB'),dtype=np.int16)-np.asarray(neutral))[outer].max() <= 2
         neutral_locks = page.evaluate("['left','right'].map(s=>Array.from(M.byId['forelock_'+s]._pos))")
         before = page.evaluate('motion()')
@@ -239,7 +246,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.26'
+    proof = ROOT / 'docs/verification/repair_0.14.27'
     proof.mkdir(parents=True, exist_ok=True)
     (proof/'obs-key-purple.png').write_bytes(key_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')
