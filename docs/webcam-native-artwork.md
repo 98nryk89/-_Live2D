@@ -148,3 +148,9 @@ python tools/export_webcam.py
 「OBS用ブルー」は `#0000FF` です。OBSのクロマキーでカスタム色を指定し、類似性80、滑らかさ60、キーカラー流出低減80から調整します。キャラクターの色と背景の色の差を、OBSのクロマキーで使われる色差式で確認しました。
 
 [Chromiumで描画した青背景](verification/repair_0.14.16/obs-blue.png)
+
+## 0.14.17のOBS背景と色かぶり補正
+
+「OBS用バイオレット」は `#8000FF` です。OBSのクロマキーではカスタム色を指定し、類似性150、滑らかさ50、キーカラー流出低減1から調整してください。キーカラー流出低減は、色かぶりを抑えるために対象画素の彩度も下げます。
+
+[Chromiumの描画画像](verification/repair_0.14.17/obs-violet.png) · [OBSの色差と補正を再現した透明化の試算](verification/repair_0.14.17/obs-violet-key-simulation.png)
