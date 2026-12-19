@@ -235,7 +235,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.20'
+    proof = ROOT / 'docs/verification/repair_0.14.22'
     proof.mkdir(parents=True, exist_ok=True)
     (proof/'obs-blue.png').write_bytes(blue_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')

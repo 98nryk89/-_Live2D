@@ -177,7 +177,7 @@ def refine_closed_lid(paint, box, eye):
     horizontal = np.clip(np.minimum(x+box[0]-crease_x[0],crease_x[-1]-x-box[0])/9,0,1)
     # Blend the crease towards the skin just above it. Keep the stroke and
     # lashes separate, and leave the stationary hair and upper shade alone.
-    blend = (.55*horizontal*np.clip(1-np.abs(y-crease)/4,0,1))[:,:,None]
+    blend = (.28*horizontal*np.clip(1-np.abs(y-crease)/3,0,1))[:,:,None]
     skin = cv2.remap(paint,x,(crease-6).astype(np.float32),cv2.INTER_LINEAR)
     softened = np.rint(paint*(1-blend)+skin*blend).astype(np.uint8)
     centre = (crease_x[0]+crease_x[-1])/2
@@ -213,7 +213,8 @@ def blink_sprites(images, artwork, eye):
     original = artwork.original[box[1]:box[3],box[0]:box[2],:3]
     x,y = np.meshgrid(np.arange(box[0],box[2]),np.arange(box[1],box[3]))
     shade_x,shade_y = np.asarray(UPPER_SHADE[eye]).T
-    shade_weight = np.clip((np.interp(x,shade_x,shade_y)-y)/4,0,1)[:,:,None]
+    shade_weight = np.clip((np.interp(x,shade_x,shade_y)-y)/8,0,1)
+    shade_weight = (shade_weight**2*(3-2*shade_weight))[:,:,None]
     # Align lid strokes before blending each pair; all three supplied
     # intermediate drawings are complete keyframes in the resulting strip.
     frames = []
@@ -245,7 +246,7 @@ def register_hair(source, size):
     return cv2.warpAffine(paint,affine,size,flags=cv2.INTER_LINEAR)
 
 
-def foreground_hair(artwork, eye, registered_hair):
+def foreground_hair(artwork, eye, registered_hair, reference_tone):
     # Separate, unwarped foreground. Blinks and expression overlays can
     # repaint the skin underneath while these pixels follow the head.
     polygons = FOREGROUND_HAIR[eye]
@@ -282,7 +283,7 @@ def foreground_hair(artwork, eye, registered_hair):
             sprite[row-y,columns,:3] = np.rint(
                 (1-fraction)*sprite[308-y,columns,:3] + fraction*sprite[312-y,columns,:3]
             ).astype(np.uint8)
-        return translucent_forelock(sprite, eye, xx, yy),x,y
+        return translucent_forelock(sprite, eye, xx, yy, reference_tone),x,y
     donor=cv2.remap(registered_hair,(xx-offset).astype(np.float32),yy,cv2.INTER_LINEAR)
     # Reject the red outline fragment attached to the exported hair edge.
     alpha=donor[:,:,3:4]/255
@@ -306,10 +307,17 @@ def foreground_hair(artwork, eye, registered_hair):
     original[:,:,:3]*=original[:,:,3:4]/255
     composed=original*(1-weight)+donor*weight
     composed[:,:,:3]*=255/np.maximum(composed[:,:,3:4],1)
-    return translucent_forelock(composed, eye, xx, yy),x,y
+    return translucent_forelock(composed, eye, xx, yy, reference_tone),x,y
 
 
-def translucent_forelock(sprite, eye, xx, yy):
+def foreground_reference_tone(reference, eye):
+    x,y = (570,310) if eye=='left' else (801,309)
+    crop = reference[y-5:y+6,x-7:x+8]
+    opaque = (crop[:,:,3]>=245)&(crop[:,:,:3].mean(axis=2)>155)
+    return np.median(crop[opaque,:3],axis=0)
+
+
+def translucent_forelock(sprite, eye, xx, yy, reference_tone):
     sprite = sprite.astype(np.float32,copy=True)
     # A fixed aperture in the foreground lets the far ends of the moving
     # eyelids show through. Only the overlap with each outer corner is tinted.
@@ -320,4 +328,11 @@ def translucent_forelock(sprite, eye, xx, yy):
     edge_distance = distance_transform_edt(sprite[:,:,3] >= 220)
     interior = np.clip((edge_distance-2)/4,0,1)
     sprite[:,:,3] *= 1-.5*overlap*interior
+    # Use only the reference pigment at the lash crossing. Keep the shading
+    # (luma), alpha and position of the existing forelock.
+    centre_x, centre_y = (575,310) if eye=='left' else (796,310)
+    repair = np.clip(1-np.hypot((xx-centre_x)/8,(yy-centre_y)/5),0,1)
+    luma = np.array([.114,.587,.299])
+    tone = reference_tone + ((sprite[:,:,:3]-reference_tone)@luma)[:,:,None]
+    sprite[:,:,:3] += .6*repair[:,:,None]*(tone-sprite[:,:,:3])
     return np.clip(np.rint(sprite),0,255).astype(np.uint8)

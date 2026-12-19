@@ -14,10 +14,10 @@ s=s.replace('<script>\nconst q=','<script>window.__RIG__='+json.dumps(rig,ensure
 assert 'window.__RIG__=' in s
 assert 'WebSocket(' not in s and 'iOSTrackingDataRequest' not in s
 html=D/'mukachi_kachi_webcam.html';html.write_text(s)
-readme='''無価値価値 Webカメラ専用版 0.14.20
+readme='''無価値価値 Webカメラ専用版 0.14.22
 
 GitHubからこのZIPを保存し、MacのFinderの「ダウンロード」で展開してください。
-中の mukachi_kachi_webcam_0.14.20.html をGoogle Chromeで開き、カメラを選択して「開始」を押します。
+中の mukachi_kachi_webcam_0.14.22.html をGoogle Chromeで開き、カメラを選択して「開始」を押します。
 Macで展開したファイルを直接開いてください。
 
 元のVプロジェクトと同じ、単一HTML＋Webカメラ追跡方式です。
@@ -34,18 +34,18 @@ OBSのキャプチャソースに「クロマキー」を追加し、キー色�
 OBSの類似性80、滑らかさ60、キーカラー流出低減80を目安に開始し、青が残る場合は類似性を少しずつ上げてください。
 この版の実MacカメラとOBSは未確認です。
 '''
-archive=D/'mukachi_kachi_webcam_0.14.20.zip'
+archive=D/'mukachi_kachi_webcam_0.14.22.zip'
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
- z.write(html,'Mukachi_Webcam_0.14.20/mukachi_kachi_webcam_0.14.20.html')
- z.writestr('Mukachi_Webcam_0.14.20/はじめに.txt',readme)
- for name in ['blink.jpg','eyelids.jpg','forelocks.jpg','features.jpg','obs-blue.png']:
-  proof=R/'docs/verification/repair_0.14.20'/name
-  if proof.exists():z.write(proof,'Mukachi_Webcam_0.14.20/確認画像/'+name)
+ z.write(html,'Mukachi_Webcam_0.14.22/mukachi_kachi_webcam_0.14.22.html')
+ z.writestr('Mukachi_Webcam_0.14.22/はじめに.txt',readme)
+ for name in ['blink.jpg','eyelids.jpg','forelocks.jpg','features.jpg','obs-blue.png','slow-blink-comparison.jpg']:
+  proof=R/'docs/verification/repair_0.14.22'/name
+  if proof.exists():z.write(proof,'Mukachi_Webcam_0.14.22/確認画像/'+name)
  original=R/'character_materials/mukachi_kachi/base_front.png'
- z.writestr('Mukachi_Webcam_0.14.20/VERSION.txt',
-            'Distribution 0.14.20\n'
+ z.writestr('Mukachi_Webcam_0.14.22/VERSION.txt',
+            'Distribution 0.14.22\n'
             + 'HTML SHA256 '+hashlib.sha256(html.read_bytes()).hexdigest()+'\n'
             + 'Original PNG SHA256 '+hashlib.sha256(original.read_bytes()).hexdigest()+'\n'
             + 'Baseline: 98nryk89/-Live2D @4b3b9db5a9f261acf8c34814dc56ccdfb23352fb\n')
-with zipfile.ZipFile(archive) as z:assert z.testzip() is None and z.read('Mukachi_Webcam_0.14.20/mukachi_kachi_webcam_0.14.20.html')==html.read_bytes()
+with zipfile.ZipFile(archive) as z:assert z.testzip() is None and z.read('Mukachi_Webcam_0.14.22/mukachi_kachi_webcam_0.14.22.html')==html.read_bytes()
 print(archive)
