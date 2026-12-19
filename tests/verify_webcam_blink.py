@@ -92,9 +92,23 @@ def main():
             });
         }''')
         assert grouped[0] == [1,1,0,0]
-        assert grouped[1][:2] == grouped[2][:2] == [0,0]
+        assert grouped[1][:2] == [0,0]
+        assert grouped[2][:2] == [.5,.5]
         assert all(left==right for _,_,left,right in grouped)
         assert grouped[3][:2] == [1,1]
+
+        rapid = page.evaluate('''()=>{
+            M.reset();window.t=new L2DTracker(M);
+            return [[0,0],[.95,0],[0,0],[0,0],
+                    [.95,.95],[0,.95],[0,0],
+                    [.95,.95],[.95,0],[0,0]].map(([l,r],i)=>{
+                t.updateEyes(l,r,i*1000/30);
+                M.render(1/60);M.render(1/60);
+                return [M.lidMotion.EyeLOpen.closed,M.lidMotion.EyeROpen.closed];
+            });
+        }''')
+        assert rapid[:4] == [[0,0]]*4
+        assert rapid[4:] == [[1,1],[.5,.5],[0,0]]*2
 
         wink = page.evaluate('''()=>{
             M.reset();window.t=new L2DTracker(M);
@@ -235,7 +249,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.20'
+    proof = ROOT / 'docs/verification/repair_0.14.21'
     proof.mkdir(parents=True, exist_ok=True)
     (proof/'obs-blue.png').write_bytes(blue_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')

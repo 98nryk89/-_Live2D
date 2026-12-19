@@ -33,7 +33,8 @@
     const closing = .78, reopened = .84, pairingMs = 45;
     if (state.mode==='paired') {
       if (Math.min(left,right)>=reopened) state.mode=null;
-      const shared = Math.min(left,right);
+      // A one-sample difference on reopening must not hold both lids down.
+      const shared = (left+right)/2;
       return [shared,shared];
     }
     if (state.mode==='single') {
@@ -56,8 +57,9 @@
       if (time-first.time < pairingMs) return state.previous || [1,1];
     }
     state.first=null;
-    state.mode='single';
-    return [Math.min(left,first.left),Math.min(right,first.right)];
+    // A lone sample that already recovered is not a wink to replay later.
+    if (starts) state.mode='single';
+    return [left,right];
   }
 
   function cameraMessage(error) {

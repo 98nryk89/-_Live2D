@@ -413,7 +413,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
         const delta=target-state.closed;
         // Follow the measured aperture with the same speed in each direction.
         // A new camera sample can reverse it immediately.
-        state.closed+=Math.sign(delta)*Math.min(Math.abs(delta),dt/.032);
+        state.closed+=Math.sign(delta)*Math.min(Math.abs(delta),dt/.026);
       }
     }
 
