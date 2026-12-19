@@ -14,10 +14,10 @@ s=s.replace('<script>\nconst q=','<script>window.__RIG__='+json.dumps(rig,ensure
 assert 'window.__RIG__=' in s
 assert 'WebSocket(' not in s and 'iOSTrackingDataRequest' not in s
 html=D/'mukachi_kachi_webcam.html';html.write_text(s)
-readme='''無価値価値 Webカメラ専用版 0.14.13
+readme='''無価値価値 Webカメラ専用版 0.14.14
 
 GitHubからこのZIPを保存し、MacのFinderの「ダウンロード」で展開してください。
-中の mukachi_kachi_webcam_0.14.13.html をGoogle Chromeで開き、カメラを選択して「開始」を押します。
+中の mukachi_kachi_webcam_0.14.14.html をGoogle Chromeで開き、カメラを選択して「開始」を押します。
 Macで展開したファイルを直接開いてください。
 
 元のVプロジェクトと同じ、単一HTML＋Webカメラ追跡方式です。
@@ -34,18 +34,18 @@ OBSのキャプチャソースに「クロマキー」を追加し、キー色�
 類似性は低めから上げ、背景が抜けたところで止めます。
 この版の実MacカメラとOBSは未確認です。
 '''
-archive=D/'mukachi_kachi_webcam_0.14.13.zip'
+archive=D/'mukachi_kachi_webcam_0.14.14.zip'
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
- z.write(html,'Mukachi_Webcam_0.14.13/mukachi_kachi_webcam_0.14.13.html')
- z.writestr('Mukachi_Webcam_0.14.13/はじめに.txt',readme)
+ z.write(html,'Mukachi_Webcam_0.14.14/mukachi_kachi_webcam_0.14.14.html')
+ z.writestr('Mukachi_Webcam_0.14.14/はじめに.txt',readme)
  for name in ['blink.jpg','eyelids.jpg','forelocks.jpg','features.jpg','obs-magenta.png']:
-  proof=R/'docs/verification/repair_0.14.13'/name
-  if proof.exists():z.write(proof,'Mukachi_Webcam_0.14.13/確認画像/'+name)
+  proof=R/'docs/verification/repair_0.14.14'/name
+  if proof.exists():z.write(proof,'Mukachi_Webcam_0.14.14/確認画像/'+name)
  original=R/'character_materials/mukachi_kachi/base_front.png'
- z.writestr('Mukachi_Webcam_0.14.13/VERSION.txt',
-            'Distribution 0.14.13\n'
+ z.writestr('Mukachi_Webcam_0.14.14/VERSION.txt',
+            'Distribution 0.14.14\n'
             + 'HTML SHA256 '+hashlib.sha256(html.read_bytes()).hexdigest()+'\n'
             + 'Original PNG SHA256 '+hashlib.sha256(original.read_bytes()).hexdigest()+'\n'
             + 'Baseline: 98nryk89/-Live2D @4b3b9db5a9f261acf8c34814dc56ccdfb23352fb\n')
-with zipfile.ZipFile(archive) as z:assert z.testzip() is None and z.read('Mukachi_Webcam_0.14.13/mukachi_kachi_webcam_0.14.13.html')==html.read_bytes()
+with zipfile.ZipFile(archive) as z:assert z.testzip() is None and z.read('Mukachi_Webcam_0.14.14/mukachi_kachi_webcam_0.14.14.html')==html.read_bytes()
 print(archive)

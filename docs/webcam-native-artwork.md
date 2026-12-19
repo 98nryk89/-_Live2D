@@ -130,3 +130,9 @@ python tools/export_webcam.py
 左右ともまつげは前髪の後ろに描きます。前髪は開眼・半目・閉眼で共通です。目尻に重なる範囲の中心で前髪の不透明度を約50%まで下げ、周囲につなげています。
 
 [Chromiumで描画した開眼・閉眼の比較](verification/repair_0.14.13/forelocks.jpg)
+
+## 0.14.14の前髪の輪郭
+
+前髪の輪郭と縁のアンチエイリアスには透過補正をかけず、目尻に重なる内側だけに約50%の透過を適用します。
+
+[Chromiumで描画した目尻の比較](verification/repair_0.14.14/forelocks.jpg)

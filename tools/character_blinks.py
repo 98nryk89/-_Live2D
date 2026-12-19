@@ -262,5 +262,9 @@ def foreground_hair(artwork, eye, registered_hair):
     # eyelids show through. Only the overlap with each outer corner is tinted.
     overlap = np.clip((593-xx)/8 if eye=='left' else (xx-780)/9,0,1)
     overlap *= np.clip((yy-298)/7,0,1)*np.clip((333-yy)/8,0,1)
-    composed[:,:,3] *= 1-.5*overlap
+    # Keep the original contour, including its antialiasing. Ease into
+    # translucency only inside the solid part of the forelock.
+    edge_distance = distance_transform_edt(composed[:,:,3] >= 220)
+    interior = np.clip((edge_distance-2)/4,0,1)
+    composed[:,:,3] *= 1-.5*overlap*interior
     return np.clip(np.rint(composed),0,255).astype(np.uint8),x,y
