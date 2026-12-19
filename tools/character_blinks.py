@@ -32,16 +32,16 @@ FOREGROUND_HAIR = {
         [(559,279),(567,279),(569,287),(572,295),(575,301),(574,305),
          (573,309),(579,313),(585,317),(590,324),(594,334),(589,339),
          (557,339),(557,279)],
-        [(598,280),(607,280),(606,286),(605,292),(604,297),
-         (603,303),(601,307),(600,306),(600,301),(600,294),(599,287)],
+        [(595,280),(603,280),(603,290),(601,296),(600,298),(598,298),
+         (599,293),(598,287)],
     ],
     'right': [
         [(794,279),(819,279),(819,340),(779,340),(781,333),(784,326),
          (789,320),(792,313),(792,309),(792,305),(793,300),(794,292)],
-        [(749,280),(758,280),(762,286),(764,293),(766,299),
-         (768,304),(767,304),(765,301),(761,296),(754,288)],
-        [(690,280),(698,280),(703,287),(708,293),(714,299),
-         (715,303),(711,302),(705,299),(698,295),(693,289)],
+        [(749,280),(758,280),(762,288),(765,295),(766,297),(765,298),
+         (763,297),(759,293),(754,287)],
+        [(695,280),(703,284),(711,291),(718,297),(716,301),(709,298),
+         (701,294),(695,290)],
     ],
 }
 # Full extent of the old open lash, including the inner and outer tips.
@@ -154,6 +154,14 @@ def curve_near_closed(paint, upper, corners, x0):
     return cv2.remap(paint,x,y-4*distance**2*band,cv2.INTER_LINEAR)
 
 
+# Lowest rows of stationary skin shading, traced above the open lid crease.
+# Fade out before the crease so the moving lid never leaves a second line.
+UPPER_SHADE = {
+    'left': [(568,302),(587,299),(610,295),(633,295),(651,300),(662,305)],
+    'right': [(697,308),(715,303),(737,296),(758,294),(775,298),(793,302),(808,305)],
+}
+
+
 def blink_sprites(images, artwork, eye):
     sources, upper_path, lower = LIDS[eye]
     corners = CORNERS[eye]
@@ -176,6 +184,9 @@ def blink_sprites(images, artwork, eye):
             adjusted = curve_near_closed(adjusted,top,corners[-1],box[0])
         artwork_poses.append((adjusted,lid))
     original = artwork.original[box[1]:box[3],box[0]:box[2],:3]
+    x,y = np.meshgrid(np.arange(box[0],box[2]),np.arange(box[1],box[3]))
+    shade_x,shade_y = np.asarray(UPPER_SHADE[eye]).T
+    shade_weight = np.clip((np.interp(x,shade_x,shade_y)-y)/4,0,1)[:,:,None]
     # Align lid strokes before blending each pair; all three supplied
     # intermediate drawings are complete keyframes in the resulting strip.
     frames = []
@@ -191,6 +202,8 @@ def blink_sprites(images, artwork, eye):
                 # Reach the exact original open colours before disabling
                 # the overlay, keeping the opening transition continuous.
                 paint = cv2.addWeighted(paint,1-amount**3,original,amount**3,0)
+            # Retain the frontal base's shadow where the skin is stationary.
+            paint = np.rint(paint*(1-shade_weight)+original*shade_weight).astype(np.uint8)
             frames.append(eye_sprite(paint,mask))
     return frames,box
 
@@ -216,12 +229,6 @@ def foreground_hair(artwork, eye, registered_hair):
     for polygon in polygons:
         cv2.fillPoly(matte,[np.asarray(polygon,np.int32)-[x,y]],255)
     sprite = artwork.original[y:y+h+4,x:x+w+4].copy()
-    # Separate the tips from the open lash baked into the original. Sample
-    # just above each crossing, along the direction of that same strand.
-    if eye == 'left':
-        sprite[298-y:308-y,599-x:605-x,:3] = artwork.original[294,599:605,:3]
-    else:
-        sprite[299-y:305-y,763-x:769-x,:3] = artwork.original[294,761:767,:3]
     if eye=='left':
         # The dark tip at this intersection belongs to the old open lash.
         # Leave it in the eye layer, keeping the pale strand around it.
@@ -238,8 +245,6 @@ def foreground_hair(artwork, eye, registered_hair):
     if eye=='left':
         offset=np.interp(yy,[290,305,320,338],[-1,-5,-8,-10])
         side=np.clip((599-xx)/12,0,1)
-        # The narrow upper strand comes directly from the frontal base.
-        side[(xx>=595)&(yy<=309)] = 0
     else:
         # The frontal PNG already contains this lock. The old open lash
         # crosses it horizontally, so restore only that thin strip using
