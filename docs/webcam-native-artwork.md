@@ -136,3 +136,9 @@ python tools/export_webcam.py
 前髪の輪郭と縁のアンチエイリアスには透過補正をかけず、目尻に重なる内側だけに約50%の透過を適用します。
 
 [Chromiumで描画した目尻の比較](verification/repair_0.14.14/forelocks.jpg)
+
+## 0.14.15の「ムカチ」イヤリング側の前髪
+
+画面右の目尻にかかる毛束を正面ベースの画素から切り出しました。元絵の開眼まつげが横切る細い帯だけ、同じ毛束の上下から補います。透過は輪郭の内側に限ります。
+
+[Chromiumで描画した目尻の比較](verification/repair_0.14.15/forelocks.jpg)

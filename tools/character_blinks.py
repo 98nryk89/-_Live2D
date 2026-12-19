@@ -36,8 +36,8 @@ FOREGROUND_HAIR = {
          (599,293),(598,287)],
     ],
     'right': [
-        [(794,279),(819,279),(819,340),(772,340),(777,333),(782,324),
-         (787,317),(793,312),(800,308),(798,306),(798,300),(798,292)],
+        [(794,279),(819,279),(819,340),(779,340),(781,333),(784,326),
+         (789,320),(792,313),(792,309),(792,305),(793,300),(794,292)],
         [(749,280),(758,280),(762,288),(765,295),(766,297),(765,298),
          (763,297),(759,293),(754,287)],
         [(695,280),(703,284),(711,291),(718,297),(716,301),(709,298),
@@ -233,8 +233,16 @@ def foreground_hair(artwork, eye, registered_hair):
         offset=np.interp(yy,[290,305,320,338],[-1,-5,-8,-10])
         side=np.clip((599-xx)/12,0,1)
     else:
-        offset=np.interp(yy,[290,305,320,338],[8,14,12,9])
-        side=np.clip((xx-775)/12,0,1)
+        # The frontal PNG already contains this lock. The old open lash
+        # crosses it horizontally, so restore only that thin strip using
+        # the same strand immediately above and below the crossing.
+        for row in range(309,312):
+            fraction = (row-308)/4
+            columns = slice(792-x,802-x)
+            sprite[row-y,columns,:3] = np.rint(
+                (1-fraction)*sprite[308-y,columns,:3] + fraction*sprite[312-y,columns,:3]
+            ).astype(np.uint8)
+        return translucent_forelock(sprite, eye, xx, yy),x,y
     donor=cv2.remap(registered_hair,(xx-offset).astype(np.float32),yy,cv2.INTER_LINEAR)
     # Reject the red outline fragment attached to the exported hair edge.
     alpha=donor[:,:,3:4]/255
@@ -258,13 +266,18 @@ def foreground_hair(artwork, eye, registered_hair):
     original[:,:,:3]*=original[:,:,3:4]/255
     composed=original*(1-weight)+donor*weight
     composed[:,:,:3]*=255/np.maximum(composed[:,:,3:4],1)
+    return translucent_forelock(composed, eye, xx, yy),x,y
+
+
+def translucent_forelock(sprite, eye, xx, yy):
+    sprite = sprite.astype(np.float32,copy=True)
     # A fixed aperture in the foreground lets the far ends of the moving
     # eyelids show through. Only the overlap with each outer corner is tinted.
     overlap = np.clip((593-xx)/8 if eye=='left' else (xx-780)/9,0,1)
     overlap *= np.clip((yy-298)/7,0,1)*np.clip((333-yy)/8,0,1)
     # Keep the original contour, including its antialiasing. Ease into
     # translucency only inside the solid part of the forelock.
-    edge_distance = distance_transform_edt(composed[:,:,3] >= 220)
+    edge_distance = distance_transform_edt(sprite[:,:,3] >= 220)
     interior = np.clip((edge_distance-2)/4,0,1)
-    composed[:,:,3] *= 1-.5*overlap*interior
-    return np.clip(np.rint(composed),0,255).astype(np.uint8),x,y
+    sprite[:,:,3] *= 1-.5*overlap*interior
+    return np.clip(np.rint(sprite),0,255).astype(np.uint8)
