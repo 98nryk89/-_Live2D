@@ -88,9 +88,8 @@ for eye in ['left','right']:
  sprites,box=blink_sprites(images,artwork,eye)
  for level,sprite in enumerate(sprites):
   part('eye_'+eye+'_'+str(level),sprite,box[0],box[1],(eye,level),native_coords=True)
- for role,index in [('smile',41),('surprise',42)]:
-  paint,mask,box=native_eye(images,artwork,eye,role)
-  part('eye_'+eye+'_'+role,eye_sprite(paint,mask),box[0],box[1],(eye,index),native_coords=True)
+ paint,mask,box=native_eye(images,artwork,eye,'smile')
+ part('eye_'+eye+'_smile',eye_sprite(paint,mask),box[0],box[1],(eye,41),native_coords=True)
 hair_source=cv2.imread(str(original_path.with_name('forelocks_source.png')),-1)
 if hair_source is None or hair_source.shape!=artwork.original.shape:
  raise ValueError('Expected an RGBA hair layer on the frontal canvas')
@@ -102,7 +101,6 @@ for eye in ('left','right'):
 mouths,box,mouth_bounds,mouth_angles=mouth_sprites(images,artwork.original,levels=32)
 for form,role in enumerate(['mouth_a','mouth_i','mouth_e']):
  for level in range(1,33):part(f'mouth_{form}_{level}',mouths[(role,level)],box[0],box[1],('mouth',form*32+level),native_coords=True)
-part('mouth_surprise',mouths[('surprise',32)],box[0],box[1],('mouth',98),native_coords=True)
 (P/'mouth_feature_bounds.json').write_text(json.dumps(mouth_bounds,indent=2))
 (P/'mouth_angles.json').write_text(json.dumps(mouth_angles,indent=2))
 # Separate dangling ornaments, fixed anchor stays on the head/body.
@@ -137,7 +135,7 @@ def param(id,lo,hi,default,label,step=None):
 for id,lo,hi,label in [('AngleX',-5,5,'顔 左右'),('AngleY',-10,5,'顔 下・上'),('AngleZ',-8,5,'かしげ入力（実際の傾きは小さめ）'),('BodyX',-1,1,'全体 左右'),('BodyY',-1,1,'全体 上下')]:param(id,lo,hi,0,label)
 for id,label in [('EyeLOpen','左目'),('EyeROpen','右目')]:param(id,0,1,1,label)
 param('MouthOpen',0,1,0,'口 開き');param('MouthForm',0,2,0,'口 0あ/1い/2え',1)
-for id,label in [('Smile','笑顔'),('Surprise','驚き')]:param(id,0,1,0,label,1)
+param('Smile',0,1,0,'笑顔',1)
 param('CompanionEyeOpen',0,1,1,'熊の目');params[-1]['hidden']=True
 param('AccessoryGain',0,2,.10,'アクセサリーの揺れ量')
 for d in physics:params.append({'id':d['output'],'min':-65,'max':65,'default':0,'hidden':True})

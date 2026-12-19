@@ -24,14 +24,16 @@ def main():
         port = os.environ.get('WEBCAM_TEST_PORT', '8765')
         page.goto(f'http://127.0.0.1:{port}/mukachi_kachi_webcam.html?still=1')
         page.wait_for_function('window.READY===true')
+        assert page.locator('#surprise, #a_surprise').count() == 0
+        assert page.evaluate("!('Surprise' in M.params) && M.parts.every(p=>!p.id.includes('surprise'))")
         canvas_before = page.evaluate('M.canvas.toDataURL()')
         page.click('#bg_obs')
         assert page.locator('#bg_obs').get_attribute('aria-pressed') == 'true'
-        assert page.locator('#stage').evaluate('node=>getComputedStyle(node).backgroundColor') == 'rgb(128, 0, 255)'
+        assert page.locator('#stage').evaluate('node=>getComputedStyle(node).backgroundColor') == 'rgb(0, 0, 255)'
         assert page.evaluate('M.canvas.toDataURL()') == canvas_before
-        violet_capture = page.locator('#stage').screenshot()
-        with Image.open(io.BytesIO(violet_capture)) as image:
-            assert image.convert('RGB').getpixel((4,4)) == (128,0,255)
+        blue_capture = page.locator('#stage').screenshot()
+        with Image.open(io.BytesIO(blue_capture)) as image:
+            assert image.convert('RGB').getpixel((4,4)) == (0,0,255)
         page.click('#bg')
         assert page.locator('#bg_obs').get_attribute('aria-pressed') == 'false'
         page.wait_for_function("document.querySelector('#camera_device option[value=usb]')")
@@ -73,7 +75,7 @@ def main():
                 t.feed(null,time); M.renderStill();
             };
             window.motion=()=>Object.fromEntries(['BodyX','BodyY','AngleX','AngleY','AngleZ',
-                'MouthOpen','MouthForm','Smile','Surprise'].map(key=>[key,M.params[key]]));
+                'MouthOpen','MouthForm','Smile'].map(key=>[key,M.params[key]]));
             feed(0);t.calibrate();feed(33);
         }''')
 
@@ -216,8 +218,8 @@ def main():
         assert page.evaluate("M.parts.some(p=>p.id.startsWith('mouth_2_')&&p._opacity===1)")
         page.keyboard.press('0')
         expressions = [('Neutral',plain),('Smile eyes / 1',smiling)]
-        for form, label in enumerate(['A','I','E','Surprise']):
-            page.evaluate('form=>{M.reset();M.setParams({MouthOpen:1,MouthForm:form%3,Surprise:form===3?1:0});M.renderStill()}',form)
+        for form, label in enumerate(['A','I','E']):
+            page.evaluate('form=>{M.reset();M.setParams({MouthOpen:1,MouthForm:form});M.renderStill()}',form)
             expressions.append((label,capture()))
         assert page.evaluate('''()=>{
             const ruby=M.byId.earring_red;
@@ -233,9 +235,9 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.17'
+    proof = ROOT / 'docs/verification/repair_0.14.18'
     proof.mkdir(parents=True, exist_ok=True)
-    (proof/'obs-violet.png').write_bytes(violet_capture)
+    (proof/'obs-blue.png').write_bytes(blue_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
         sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 20))
@@ -246,10 +248,11 @@ def main():
         ImageDraw.Draw(sheet).text((i * 450 + 6, 412), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
     locks = Image.new('RGB',(780,3*240),'white')
-    for row,(label,frame) in enumerate([('Open',neutral),('Closed / eyelids behind',without_forelocks),
-                                       ('Closed / translucent front hair',closed)]):
+    for row,(label,frame) in enumerate([('Open',neutral),('Half-open',None),
+                                       ('Closed',closed)]):
         ImageDraw.Draw(locks).text((8,row*240+4),label,fill='black')
-        locks.paste(frame.crop((550,274,810,346)).resize((780,216)),(0,row*240+22))
+        crop = levels[3].crop((0,4,260,76)) if frame is None else frame.crop((550,274,810,346))
+        locks.paste(crop.resize((780,216)),(0,row*240+22))
     locks.save(proof/'forelocks.jpg',quality=96)
     eye_sheet = Image.new('RGB',(780,8*231),'white')
     for row, frame in enumerate(levels):

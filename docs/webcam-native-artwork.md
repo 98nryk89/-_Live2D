@@ -154,3 +154,9 @@ python tools/export_webcam.py
 「OBS用バイオレット」は `#8000FF` です。OBSのクロマキーではカスタム色を指定し、類似性150、滑らかさ50、キーカラー流出低減1から調整してください。キーカラー流出低減は、色かぶりを抑えるために対象画素の彩度も下げます。
 
 [Chromiumの描画画像](verification/repair_0.14.17/obs-violet.png) · [OBSの色差と補正を再現した透明化の試算](verification/repair_0.14.17/obs-violet-key-simulation.png)
+
+## 0.14.18の上まつげ付近の前髪とOBS背景
+
+上まつげにかかる細い毛束を正面ベースの輪郭に沿って切り直しました。瞬きの各段階で同じ前髪をまぶたの手前に描きます。OBS用背景は純青 `#0000FF` に戻しました。驚きの表情はボタン、2キー、自動判定、配布モデルから削除しました。
+
+[開眼・半目・閉眼の描画比較](verification/repair_0.14.18/forelocks.jpg)

@@ -75,14 +75,13 @@
 
   class Tracker {
     constructor(model, opts = {}) {
-      this.m = model; this.opts = Object.assign({ invX: false, invY: false, invZ: false, smooth: 0.45, gainX: 1, gainY: 1, gainZ: 1, gainMove: 1, autoSmile: true, autoSurprise: true }, opts);
+      this.m = model; this.opts = Object.assign({ invX: false, invY: false, invZ: false, smooth: 0.45, gainX: 1, gainY: 1, gainZ: 1, gainMove: 1, autoSmile: true }, opts);
       this.neutral = { yaw: 0, pitch: 0.45, rotation: null };
       this.bodySample = null; this.bodyNeutral = null;
       this.raw = null; this.state = {}; this.running = false;
       this.eyePair = {};
       this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
-      this.surpriseHold = 0; this.surpriseRelease = 0; this.autoSurprised = false;
       this.mouthActive = false; this.mouthForm = 0; this.mouthCandidate = 0; this.mouthCandidateMs = 0;
     }
 
@@ -128,13 +127,6 @@
       if (enabled) this.m.setParam('Smile',0);
     }
 
-    setAutoSurprise(enabled) {
-      this.opts.autoSurprise = !!enabled;
-      this.surpriseHold = 0; this.surpriseRelease = 0; this.autoSurprised = false;
-      this.lastSmileTime = null;
-      if (enabled) this.m.setParam('Surprise',0);
-    }
-
     calibrate() {
       if (!this.bodySample) return;
       this.bodyNeutral = this.bodySample;
@@ -147,7 +139,6 @@
       this.state.MouthOpen = 0;
       this.m.setParam('MouthOpen',0);
       this.setAutoSmile(this.opts.autoSmile);
-      this.setAutoSurprise(this.opts.autoSurprise);
     }
 
     _step() {
@@ -201,7 +192,6 @@
       if (!res.faceLandmarks || !res.faceLandmarks.length) {
         this.eyePair = {};
         if (this.opts.autoSmile) this.setAutoSmile(true);
-        if (this.opts.autoSurprise) this.setAutoSurprise(true);
         return false;
       }
       const bs = {};
@@ -215,7 +205,7 @@
       // The mouth and automatic expressions can spike during a blink.
       if (blink >= (this.blinkGuard ? .17 : .27)) {
         if (!this.blinkGuard) {
-          this.smileHold = this.smileRelease = this.surpriseHold = this.surpriseRelease = 0;
+          this.smileHold = this.smileRelease = 0;
           this.mouthCandidateMs = 0;
         }
         this.blinkGuard = true;
@@ -272,26 +262,11 @@
       n.lipAspect ??= aspect;
       n.mouthWidth ??= mouthWidth;
       const t = {};
-      if (o.autoSmile || o.autoSurprise) {
+      if (o.autoSmile) {
         const dt = this.lastSmileTime != null && tsMs>this.lastSmileTime ? Math.min((tsMs-this.lastSmileTime)/1000,.1) : 1/30;
         this.lastSmileTime = tsMs;
-        if (o.autoSurprise) {
-          const wideScore = Math.min(g('eyeWideLeft'),g('eyeWideRight'));
-          if (!this.autoSurprised) {
-            this.surpriseHold = wideScore>.80 && blink<.25 ? this.surpriseHold+dt : 0;
-            if (this.surpriseHold>=.45) { this.autoSurprised = true; this.surpriseRelease = 0; }
-          } else {
-            this.surpriseRelease = wideScore<.55 || blink>.5 ? this.surpriseRelease+dt : 0;
-            if (this.surpriseRelease>=.35) { this.autoSurprised = false; this.surpriseHold = 0; }
-          }
-          this.m.setParam('Surprise',this.autoSurprised ? 1 : 0);
-          if (this.autoSurprised) this.m.setParam('Smile',0);
-        }
-        if (o.autoSmile) {
         const score = Math.min(g('mouthSmileLeft'),g('mouthSmileRight'));
-        if (this.m.params.Surprise>.5) {
-          this.autoSmiling = false; this.smileHold = 0; this.smileRelease = 0;
-        } else if (!this.autoSmiling) {
+        if (!this.autoSmiling) {
           this.smileHold = score>.80 ? this.smileHold+dt : 0;
           if (this.smileHold>=.45) { this.autoSmiling = true; this.smileRelease = 0; }
         } else {
@@ -299,7 +274,6 @@
           if (this.smileRelease>=.35) { this.autoSmiling = false; this.smileHold = 0; }
         }
         this.m.setParam('Smile',this.autoSmiling ? 1 : 0);
-        }
       }
       // Calibrate detector scores at rest, as in the reference viewers.
       // MediaPipe scores and lip landmarks jointly reject small false openings.
