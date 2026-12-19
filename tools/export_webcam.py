@@ -14,10 +14,10 @@ s=s.replace('<script>\nconst q=','<script>window.__RIG__='+json.dumps(rig,ensure
 assert 'window.__RIG__=' in s
 assert 'WebSocket(' not in s and 'iOSTrackingDataRequest' not in s
 html=D/'mukachi_kachi_webcam.html';html.write_text(s)
-readme='''無価値価値 Webカメラ専用版 0.14.15
+readme='''無価値価値 Webカメラ専用版 0.14.16
 
 GitHubからこのZIPを保存し、MacのFinderの「ダウンロード」で展開してください。
-中の mukachi_kachi_webcam_0.14.15.html をGoogle Chromeで開き、カメラを選択して「開始」を押します。
+中の mukachi_kachi_webcam_0.14.16.html をGoogle Chromeで開き、カメラを選択して「開始」を押します。
 Macで展開したファイルを直接開いてください。
 
 元のVプロジェクトと同じ、単一HTML＋Webカメラ追跡方式です。
@@ -29,23 +29,23 @@ iPhone、VTube Studio、Node.js、npm、中継サーバーは不要です。
 イヤリング2点とタッセル7点の重力と、揺れ量の初期値は0.10です。熊の笑顔と約4秒ごとの瞬きも維持しています。
 首元の支点と動きはV完成版の値をこのキャラの顎・襟の位置に対応させています。生成した首肌は使用しません。熊の耳と頭頂部には新しい原本の輪郭を使っています。描画確認画像を同梱しています。
 体の移動は額・鼻筋・こめかみを使って追跡し、瞬きの間も続きます。
-OBSで背景を抜く場合、「OBS用マゼンタ」を押します。
-OBSのキャプチャソースに「クロマキー」を追加し、キー色を「カスタム」、色を #FF00FF（R255 G0 B255）に設定します。
-類似性は低めから上げ、背景が抜けたところで止めます。
+OBSで背景を抜く場合、「OBS用ブルー」を押します。
+OBSのキャプチャソースに「クロマキー」を追加し、キー色を「カスタム」、色を #0000FF（R0 G0 B255）に設定します。
+OBSの類似性80、滑らかさ60、キーカラー流出低減80を目安に開始し、青が残る場合は類似性を少しずつ上げてください。
 この版の実MacカメラとOBSは未確認です。
 '''
-archive=D/'mukachi_kachi_webcam_0.14.15.zip'
+archive=D/'mukachi_kachi_webcam_0.14.16.zip'
 with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
- z.write(html,'Mukachi_Webcam_0.14.15/mukachi_kachi_webcam_0.14.15.html')
- z.writestr('Mukachi_Webcam_0.14.15/はじめに.txt',readme)
- for name in ['blink.jpg','eyelids.jpg','forelocks.jpg','features.jpg','obs-magenta.png']:
-  proof=R/'docs/verification/repair_0.14.15'/name
-  if proof.exists():z.write(proof,'Mukachi_Webcam_0.14.15/確認画像/'+name)
+ z.write(html,'Mukachi_Webcam_0.14.16/mukachi_kachi_webcam_0.14.16.html')
+ z.writestr('Mukachi_Webcam_0.14.16/はじめに.txt',readme)
+ for name in ['blink.jpg','eyelids.jpg','forelocks.jpg','features.jpg','obs-blue.png']:
+  proof=R/'docs/verification/repair_0.14.16'/name
+  if proof.exists():z.write(proof,'Mukachi_Webcam_0.14.16/確認画像/'+name)
  original=R/'character_materials/mukachi_kachi/base_front.png'
- z.writestr('Mukachi_Webcam_0.14.15/VERSION.txt',
-            'Distribution 0.14.15\n'
+ z.writestr('Mukachi_Webcam_0.14.16/VERSION.txt',
+            'Distribution 0.14.16\n'
             + 'HTML SHA256 '+hashlib.sha256(html.read_bytes()).hexdigest()+'\n'
             + 'Original PNG SHA256 '+hashlib.sha256(original.read_bytes()).hexdigest()+'\n'
             + 'Baseline: 98nryk89/-Live2D @4b3b9db5a9f261acf8c34814dc56ccdfb23352fb\n')
-with zipfile.ZipFile(archive) as z:assert z.testzip() is None and z.read('Mukachi_Webcam_0.14.15/mukachi_kachi_webcam_0.14.15.html')==html.read_bytes()
+with zipfile.ZipFile(archive) as z:assert z.testzip() is None and z.read('Mukachi_Webcam_0.14.16/mukachi_kachi_webcam_0.14.16.html')==html.read_bytes()
 print(archive)

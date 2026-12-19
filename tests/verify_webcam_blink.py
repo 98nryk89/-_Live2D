@@ -27,11 +27,11 @@ def main():
         canvas_before = page.evaluate('M.canvas.toDataURL()')
         page.click('#bg_obs')
         assert page.locator('#bg_obs').get_attribute('aria-pressed') == 'true'
-        assert page.locator('#stage').evaluate('node=>getComputedStyle(node).backgroundColor') == 'rgb(255, 0, 255)'
+        assert page.locator('#stage').evaluate('node=>getComputedStyle(node).backgroundColor') == 'rgb(0, 0, 255)'
         assert page.evaluate('M.canvas.toDataURL()') == canvas_before
-        magenta_capture = page.locator('#stage').screenshot()
-        with Image.open(io.BytesIO(magenta_capture)) as image:
-            assert image.convert('RGB').getpixel((4,4)) == (255,0,255)
+        blue_capture = page.locator('#stage').screenshot()
+        with Image.open(io.BytesIO(blue_capture)) as image:
+            assert image.convert('RGB').getpixel((4,4)) == (0,0,255)
         page.click('#bg')
         assert page.locator('#bg_obs').get_attribute('aria-pressed') == 'false'
         page.wait_for_function("document.querySelector('#camera_device option[value=usb]')")
@@ -233,9 +233,9 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.15'
+    proof = ROOT / 'docs/verification/repair_0.14.16'
     proof.mkdir(parents=True, exist_ok=True)
-    (proof/'obs-magenta.png').write_bytes(magenta_capture)
+    (proof/'obs-blue.png').write_bytes(blue_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
         sheet.paste(image.resize((450, 388), Image.Resampling.LANCZOS), (i * 450, 20))
