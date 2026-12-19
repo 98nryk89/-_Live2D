@@ -190,3 +190,9 @@ python tools/export_webcam.py
 「OBS用カラーキー」は `#D000FF` を選びます。OBSのフィルターは「カラーキー」、カスタム色は同じ値、類似性260、滑らかさ80を開始値にします。以前のクロマキーは無効にします。OBSのカラーキーのRGB色差式で、「ムカチ」イヤリングの青い文字、口、白目、シャツ、肌、胸元のペンダントを検査しました。
 
 [ブラウザー描画](verification/repair_0.14.24/obs-key-purple.png) · [透過処理の試算](verification/repair_0.14.24/obs-key-simulation.png)
+
+## 0.14.25の肩のクマの外耳
+
+人物から遠い側の耳は、正面ベースのRGBAを使って輪郭を保護しました。左右の傾きで切り抜きを確認しています。
+
+[白背景とOBSカラーキー試算での耳の比較](verification/repair_0.14.25/companion-outer-ear.jpg)

@@ -11,7 +11,7 @@ from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS,
 from live2d_ai.build import make_mesh
 from character_accessories import split_accessories, native_ruby
 from character_v_neck import split_original_neck
-from character_segmentation import segmentation_masks
+from character_segmentation import COMPANION_OUTER_EAR_NATIVE_BOX, segmentation_masks
 ROOT=Path(__file__).resolve().parents[1];P=ROOT/'projects/mukachi_kachi';OUT=P/'out';OUT.mkdir(exist_ok=True)
 images={p.stem:cv2.imread(str(p),-1) for p in (P/'aligned_revised').glob('*.png')};base=images['base'];H,W=base.shape[:2]
 original_path=ROOT/'character_materials/mukachi_kachi/base_front.png'
@@ -46,7 +46,8 @@ def part(pid,im,x,y,selector=None,native_coords=False):
   native=im
   mesh=make_mesh(im[:,:,3]/255,x,y,step)
  else:
-  native,mesh=artwork.cutout(im,x,y,step,preserve)
+  silhouette=COMPANION_OUTER_EAR_NATIVE_BOX if pid=='companion' else None
+  native,mesh=artwork.cutout(im,x,y,step,preserve,native_silhouette=silhouette)
  cv2.imwrite(str(OUT/tex),native)
  es=copy.deepcopy(effects)
  if selector:es.insert(0,{'type':'feature','group':selector[0],'index':selector[1]})

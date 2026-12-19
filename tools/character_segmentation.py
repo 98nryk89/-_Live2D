@@ -8,6 +8,8 @@ COMPANION_OUTLINE=[[476,346],[485,340],[500,338],[512,342],[520,350],[524,362],[
  [355,485],[359,493],[366,499],[374,503],[381,484],[383,466],[385,449],[381,435],
  [377,421],[380,405],[387,400],[383,389],[386,377],[397,370],[409,372],[419,378],
  [434,372],[447,368],[460,369],[473,373]]
+# The outer ear of the shoulder bear in the frontal artwork.
+COMPANION_OUTER_EAR_NATIVE_BOX = (358, 374, 424, 438)
 HEAD_EARS={
  'head_ear_left':[[482,145],[482,132],[486,119],[495,110],[507,105],[521,101],[535,102],[547,106],[560,114],[568,124],[571,134],[564,146],[557,158],[549,170],[539,181],[529,190],[513,186],[502,178],[491,164],[485,154]],
  'head_ear_right':[[764,123],[772,111],[784,102],[797,96],[812,96],[826,99],[839,108],[847,120],[851,135],[848,150],[840,162],[827,172],[815,181],[798,182],[785,172],[776,158],[769,141]]}
@@ -35,6 +37,9 @@ def segmentation_masks(original):
   [514,349],[519,353],[522,356],[522,362],[524,366],[524,373],
   [522,378],[519,383],[510,378],[490,374]],np.int32)
  cv2.fillPoly(masks['companion'],[ear],255)
+ # The outside ear touches only transparent canvas on its outer side.
+ # Keep its full source silhouette so GrabCut cannot erase the dark fur rim.
+ masks['companion'][366:438,370:422]=255
  # The crown between the ears has the same dark fur outline. The gap above
  # this isolated source region is transparent, so retain its original alpha
  # rather than allowing GrabCut to shave off the tips/outline of the fur.

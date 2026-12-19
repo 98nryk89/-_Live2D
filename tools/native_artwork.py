@@ -26,7 +26,7 @@ class NativeArtwork:
                           borderMode=cv2.BORDER_REPLICATE)
         return (xy + delta).reshape(-1, 2).tolist()
 
-    def cutout(self, sprite, x, y, step, use_original):
+    def cutout(self, sprite, x, y, step, use_original, native_silhouette=None):
         h, w = sprite.shape[:2]
         x0, y0 = max(0, x - 36), max(0, y - 36)
         x1, y1 = min(self.width, x + w + 36), min(self.height, y + h + 36)
@@ -47,6 +47,10 @@ class NativeArtwork:
             exact = cv2.remap(owned.astype(np.uint8), map_x, map_y,
                               cv2.INTER_NEAREST).astype(bool)
             native[exact] = self.original[bounds][exact]
+
+        if native_silhouette is not None:
+            left, top, right, bottom = native_silhouette
+            native[top-y0:bottom-y0, left-x0:right-x0] = self.original[top:bottom, left:right]
 
         bx, by, bw, bh = cv2.boundingRect(native[:, :, 3])
         if not bw or not bh:
