@@ -117,6 +117,10 @@ def main():
         assert page.evaluate('motion()') == before
         assert page.evaluate('M.params.EyeLOpen<.17 && M.params.EyeROpen<.17 && M.usingOriginal')
         closed = capture()
+        page.evaluate('''()=>{for(const p of M.parts)
+            if(p.id.startsWith('lashes_over_hair_')) p.maskOnly=true;
+            M.renderStill()}''')
+        hair_only = capture()
         # Exercise final composite ordering. Disable only the foreground
         # draw, then check that restoring it recovers the original strand.
         page.evaluate('''()=>{for(const side of ['left','right'])
@@ -133,12 +137,27 @@ def main():
             area = np.s_[y:y+h,x:x+w]
             solid = np.asarray(texture)[:,:,3]>=250
             source = np.asarray(texture,dtype=np.int16)[:,:,:3]
-            recovered = np.max(np.abs(source-np.asarray(closed,dtype=np.int16)[area]),axis=2)
+            recovered = np.max(np.abs(source-np.asarray(hair_only,dtype=np.int16)[area]),axis=2)
             overwritten = np.max(np.abs(source-np.asarray(without_forelocks,dtype=np.int16)[area]),axis=2)
             assert np.any(solid & (overwritten>8)), side
             assert np.quantile(recovered[solid],.98)<=3, (side,np.quantile(recovered[solid],[.5,.95,.98,1]))
             affected = solid & (overwritten>8)
             assert np.mean(recovered[affected] < overwritten[affected]) > .97, side
+
+        for side in ('left','right'):
+            part = page.evaluate("side=>{const p=M.byId['lashes_over_hair_'+side+'_0'];return {tex:p.tex,mesh:p.mesh}}",side)
+            texture = Image.open(io.BytesIO(base64.b64decode(part['tex'].split(',',1)[1]))).convert('RGBA')
+            alpha = np.asarray(texture)[:,:,3]
+            assert 10 <= alpha.max() <= 87, side
+            w,h = texture.size
+            x,y = np.rint(np.asarray(part['mesh']['verts'][:2]) -
+                          np.asarray(part['mesh']['uvs'][:2])*[w,h]).astype(int)
+            area = np.s_[y:y+h,x:x+w]
+            a,b = (np.asarray(frame,dtype=np.int16)[area] for frame in (hair_only,closed))
+            assert (np.max(np.abs(a-b),axis=2)[alpha>=10]>5).any(), side
+        page.evaluate('''()=>{for(const p of M.parts)
+            if(p.id.startsWith('lashes_over_hair_')) p.maskOnly=false;
+            M.renderStill()}''')
 
         differences = np.any(np.asarray(neutral) != np.asarray(closed), axis=2)
         eye_pixels = np.zeros(differences.shape, dtype=bool)
@@ -216,7 +235,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.10'
+    proof = ROOT / 'docs/verification/repair_0.14.11'
     proof.mkdir(parents=True, exist_ok=True)
     sheet = Image.new('RGB', (1350, 816), 'white')
     for i, (label, image) in enumerate([('Before', neutral), ('Blink only', closed), ('After', opened)]):
@@ -228,8 +247,8 @@ def main():
         ImageDraw.Draw(sheet).text((i * 450 + 6, 412), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
     locks = Image.new('RGB',(780,3*240),'white')
-    for row,(label,frame) in enumerate([('Open',neutral),('Closed / eyelids only',without_forelocks),
-                                       ('Closed / foreground hair restored',closed)]):
+    for row,(label,frame) in enumerate([('Open',neutral),('Closed / hair without lash overlay',hair_only),
+                                       ('Closed / translucent lash tips',closed)]):
         ImageDraw.Draw(locks).text((8,row*240+4),label,fill='black')
         locks.paste(frame.crop((550,274,810,346)).resize((780,216)),(0,row*240+22))
     locks.save(proof/'forelocks.jpg',quality=96)
