@@ -184,3 +184,9 @@ python tools/export_webcam.py
 目尻にかかる左右の毛束は、正面ベースの切り出しに沿って瞬きの全段階で手前に描きます。透ける処理を外し、輪郭の縁だけをアンチエイリアスします。参照画像は色の補修に使います。
 
 [開眼・半目・閉眼の比較](verification/repair_0.14.23/slow-blink-comparison.jpg)
+
+## 0.14.24のOBS背景
+
+「OBS用カラーキー」は `#D000FF` を選びます。OBSのフィルターは「カラーキー」、カスタム色は同じ値、類似性260、滑らかさ80を開始値にします。以前のクロマキーは無効にします。OBSのカラーキーのRGB色差式で、「ムカチ」イヤリングの青い文字、口、白目、シャツ、肌、胸元のペンダントを検査しました。
+
+[ブラウザー描画](verification/repair_0.14.24/obs-key-purple.png) · [透過処理の試算](verification/repair_0.14.24/obs-key-simulation.png)
