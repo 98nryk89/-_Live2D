@@ -11,7 +11,9 @@ from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS,
 from live2d_ai.build import make_mesh
 from character_accessories import split_accessories, native_ruby
 from character_v_neck import split_original_neck
-from character_segmentation import COMPANION_OUTER_EAR_NATIVE_BOX, segmentation_masks
+from character_segmentation import (
+ COMPANION_OUTER_EAR_NATIVE_BOX, COMPANION_TAIL_NATIVE, segmentation_masks,
+)
 ROOT=Path(__file__).resolve().parents[1];P=ROOT/'projects/mukachi_kachi';OUT=P/'out';OUT.mkdir(exist_ok=True)
 images={p.stem:cv2.imread(str(p),-1) for p in (P/'aligned_revised').glob('*.png')};base=images['base'];H,W=base.shape[:2]
 original_path=ROOT/'character_materials/mukachi_kachi/base_front.png'
@@ -38,6 +40,9 @@ segmentation=segmentation_masks(base)
 for name,mask in segmentation.items():cv2.imwrite(str(P/(name+'_foreground_mask.png')),mask)
 ruby_mask,ruby_sprite,ruby_pivot,ruby_com=native_ruby(artwork)
 backed,accessories=split_accessories(base,P,clean=images['clean_backing'],ruby_mask=ruby_mask)
+tail_matte=np.zeros((H,W),np.uint8)
+cv2.fillPoly(tail_matte,[np.array(COMPANION_TAIL_NATIVE,np.int32)],255)
+tail_matte=tail_matte.astype(bool)
 def part(pid,im,x,y,selector=None,native_coords=False):
  tex=pid+'.png'
  step=6 if pid=='neck' else 4 if pid=='head' else 12
@@ -47,7 +52,8 @@ def part(pid,im,x,y,selector=None,native_coords=False):
   mesh=make_mesh(im[:,:,3]/255,x,y,step)
  else:
   silhouette=COMPANION_OUTER_EAR_NATIVE_BOX if pid=='companion' else None
-  native,mesh=artwork.cutout(im,x,y,step,preserve,native_silhouette=silhouette)
+  ownership=(tail_matte,pid=='companion') if pid in {'companion','body'} else None
+  native,mesh=artwork.cutout(im,x,y,step,preserve,native_silhouette=silhouette,ownership=ownership)
  cv2.imwrite(str(OUT/tex),native)
  es=copy.deepcopy(effects)
  if selector:es.insert(0,{'type':'feature','group':selector[0],'index':selector[1]})

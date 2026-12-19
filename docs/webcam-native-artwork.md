@@ -196,3 +196,9 @@ python tools/export_webcam.py
 人物から遠い側の耳は、正面ベースのRGBAを使って輪郭を保護しました。左右の傾きで切り抜きを確認しています。
 
 [白背景とOBSカラーキー試算での耳の比較](verification/repair_0.14.25/companion-outer-ear.jpg)
+
+## 0.14.26の肩のクマの尻尾
+
+尻尾の外周が人物の胴レイヤーとクマのレイヤーに分かれ、境界線が出ていました。尻尾を正面ベースのRGBAからクマのレイヤーにまとめ、対応箇所を胴レイヤーから除きました。
+
+[白背景とOBSカラーキー試算での尻尾の比較](verification/repair_0.14.26/companion-tail.jpg)
