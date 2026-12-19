@@ -127,6 +127,7 @@ def main():
         neutral_locks = page.evaluate("['left','right'].map(s=>Array.from(M.byId['forelock_'+s]._pos))")
         before = page.evaluate('motion()')
         page.evaluate('feed(66,.35,.85,0,0,.35,{},.12)')
+        partially_open = capture()
         assert page.evaluate('motion()') == before
         page.evaluate('feed(99,.95,.85,0,0,.95,{},.12);feed(132,.95,.85,0,0,.95,{},.12)')
         assert page.evaluate('motion()') == before
@@ -151,13 +152,16 @@ def main():
             alpha=rgba[:,:,3:4]/255
             behind=np.asarray(without_forelocks,dtype=float)[area]
             visible=np.asarray(closed,dtype=float)[area]
-            expected_blend=rgba[:,:,:3]*alpha+behind*(1-alpha)
-            half=(alpha[:,:,0]>=.48)&(alpha[:,:,0]<=.52)
-            difference=np.max(np.abs(behind-rgba[:,:,:3]),axis=2)
-            meaningful=half & (difference>20)
-            assert np.count_nonzero(meaningful)>=8, side
-            error=np.max(np.abs(visible-expected_blend),axis=2)
-            assert np.quantile(error[meaningful],.95)<=8, (side,np.quantile(error[meaningful],.95))
+            yy,xx=np.indices(alpha.shape[:2])
+            corner = xx+x<593 if side=='left' else xx+x>780
+            opaque = (alpha[:,:,0]>=.98) & corner & (yy+y>=301) & (yy+y<=329)
+            assert np.count_nonzero(opaque)>=35, side
+            assert np.max(np.abs(behind-rgba[:,:,:3]),axis=2)[opaque].max()>=12, side
+            meaningful = opaque
+            for frame in (neutral,partially_open,closed):
+                pixels = np.asarray(frame,dtype=float)[area]
+                error = np.max(np.abs(pixels-rgba[:,:,:3]),axis=2)
+                assert np.quantile(error[meaningful],.95)<=8, (side,np.quantile(error[meaningful],.95))
 
         differences = np.any(np.asarray(neutral) != np.asarray(closed), axis=2)
         eye_pixels = np.zeros(differences.shape, dtype=bool)
@@ -235,7 +239,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.22'
+    proof = ROOT / 'docs/verification/repair_0.14.23'
     proof.mkdir(parents=True, exist_ok=True)
     (proof/'obs-blue.png').write_bytes(blue_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')

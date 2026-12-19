@@ -258,12 +258,12 @@ def foreground_hair(artwork, eye, registered_hair, reference_tone):
         cv2.fillPoly(matte,[np.asarray(polygon,np.int32)-[x,y]],255)
     sprite = artwork.original[y:y+h+4,x:x+w+4].copy()
     if eye=='left':
-        # The dark tip at this intersection belongs to the old open lash.
-        # Leave it in the eye layer, keeping the pale strand around it.
+        # Remove the baked open lash from the hair colour at the junction
+        # while keeping the original strand silhouette.
         yy,xx = np.indices(matte.shape)
         junction = (xx+x>=571)&(xx+x<=578)&(yy+y>=305)&(yy+y<=311)
         ink = cv2.cvtColor(sprite[:,:,:3],cv2.COLOR_BGR2GRAY)<95
-        matte[junction&ink] = 0
+        sprite[junction&ink,:3] = np.rint(reference_tone).astype(np.uint8)
     sprite[:,:,3] = np.minimum(sprite[:,:,3],cv2.GaussianBlur(matte,(3,3),.55))
     # The side locks in this drawing diverge slightly from the crown fit.
     # Register the left and right boundaries independently at eye height.
@@ -283,7 +283,7 @@ def foreground_hair(artwork, eye, registered_hair, reference_tone):
             sprite[row-y,columns,:3] = np.rint(
                 (1-fraction)*sprite[308-y,columns,:3] + fraction*sprite[312-y,columns,:3]
             ).astype(np.uint8)
-        return translucent_forelock(sprite, eye, xx, yy, reference_tone),x,y
+        return colour_forelock(sprite, eye, xx, yy, reference_tone),x,y
     donor=cv2.remap(registered_hair,(xx-offset).astype(np.float32),yy,cv2.INTER_LINEAR)
     # Reject the red outline fragment attached to the exported hair edge.
     alpha=donor[:,:,3:4]/255
@@ -300,14 +300,17 @@ def foreground_hair(artwork, eye, registered_hair, reference_tone):
     nearby = colors[nearest[0],nearest[1]]
     colors[edge] = .25*colors[edge]+.75*nearby[edge]
     clean_alpha = cv2.GaussianBlur(cv2.medianBlur(clean_alpha,3),(3,3),.5)
-    donor[:,:,:3] = colors*clean_alpha[:,:,None]/255
-    donor[:,:,3] = clean_alpha
     weight=(side*np.clip((yy-288)/11,0,1)*np.clip((342-yy)/12,0,1))[:,:,None]
-    original=sprite.astype(np.float32)
-    original[:,:,:3]*=original[:,:,3:4]/255
-    composed=original*(1-weight)+donor*weight
-    composed[:,:,:3]*=255/np.maximum(composed[:,:,3:4],1)
-    return translucent_forelock(composed, eye, xx, yy, reference_tone),x,y
+    # Preserve the original strand and keep the registered continuation
+    # visible through the old lash crossing. A donor hole cannot thin it.
+    donor_coverage = weight*clean_alpha[:,:,None]
+    base_coverage = sprite[:,:,3:4].astype(np.float32)
+    mixing = np.divide(donor_coverage,base_coverage+donor_coverage,
+                       out=np.zeros_like(donor_coverage),where=base_coverage+donor_coverage>0)
+    composed = sprite.astype(np.float32)
+    composed[:,:,:3] = composed[:,:,:3]*(1-mixing)+colors*mixing
+    composed[:,:,3:4] = np.maximum(base_coverage,donor_coverage)
+    return colour_forelock(composed, eye, xx, yy, reference_tone),x,y
 
 
 def foreground_reference_tone(reference, eye):
@@ -317,17 +320,8 @@ def foreground_reference_tone(reference, eye):
     return np.median(crop[opaque,:3],axis=0)
 
 
-def translucent_forelock(sprite, eye, xx, yy, reference_tone):
+def colour_forelock(sprite, eye, xx, yy, reference_tone):
     sprite = sprite.astype(np.float32,copy=True)
-    # A fixed aperture in the foreground lets the far ends of the moving
-    # eyelids show through. Only the overlap with each outer corner is tinted.
-    overlap = np.clip((593-xx)/8 if eye=='left' else (xx-780)/9,0,1)
-    overlap *= np.clip((yy-298)/7,0,1)*np.clip((333-yy)/8,0,1)
-    # Keep the original contour, including its antialiasing. Ease into
-    # translucency only inside the solid part of the forelock.
-    edge_distance = distance_transform_edt(sprite[:,:,3] >= 220)
-    interior = np.clip((edge_distance-2)/4,0,1)
-    sprite[:,:,3] *= 1-.5*overlap*interior
     # Use only the reference pigment at the lash crossing. Keep the shading
     # (luma), alpha and position of the existing forelock.
     centre_x, centre_y = (575,310) if eye=='left' else (796,310)
