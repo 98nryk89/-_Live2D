@@ -119,7 +119,10 @@ def main():
         original = Image.open(ROOT/'character_materials/mukachi_kachi/base_front.png').convert('RGBA')
         expected = Image.new('RGBA', original.size, 'white')
         expected.alpha_composite(original)
-        assert np.abs(np.asarray(expected.convert('RGB'),dtype=np.int16)-np.asarray(neutral)).max() <= 2
+        outer = np.ones((original.height,original.width),dtype=bool)
+        outer[274:346,550:824] = False
+        assert np.abs(np.asarray(expected.convert('RGB'),dtype=np.int16)-np.asarray(neutral))[outer].max() <= 2
+        neutral_locks = page.evaluate("['left','right'].map(s=>Array.from(M.byId['forelock_'+s]._pos))")
         before = page.evaluate('motion()')
         page.evaluate('feed(66,.35,.85,0,0,.35,{},.12)')
         assert page.evaluate('motion()') == before
@@ -127,47 +130,32 @@ def main():
         assert page.evaluate('motion()') == before
         assert page.evaluate('M.params.EyeLOpen<.17 && M.params.EyeROpen<.17 && M.usingOriginal')
         closed = capture()
-        page.evaluate('''()=>{for(const p of M.parts)
-            if(p.id.startsWith('lashes_over_hair_')) p.maskOnly=true;
-            M.renderStill()}''')
-        hair_only = capture()
-        # Exercise final composite ordering. Disable only the foreground
-        # draw, then check that restoring it recovers the original strand.
+        assert page.evaluate("['left','right'].map(s=>Array.from(M.byId['forelock_'+s]._pos))") == neutral_locks
+        assert page.evaluate("M.parts.every(p=>!p.id.startsWith('lashes_over_hair_'))")
         page.evaluate('''()=>{for(const side of ['left','right'])
-            M.byId['forelock_'+side].foregroundFor='hidden'; M.renderStill()}''')
+            M.byId['forelock_'+side].maskOnly=true; M.renderStill()}''')
         without_forelocks = capture()
         page.evaluate('''()=>{for(const side of ['left','right'])
-            M.byId['forelock_'+side].foregroundFor=side; M.renderStill()}''')
+            M.byId['forelock_'+side].maskOnly=false; M.renderStill()}''')
         for side in ('left','right'):
-            part = page.evaluate("side=>{const p=M.byId['forelock_'+side];return {tex:p.tex,mesh:p.mesh}}",side)
-            texture = Image.open(io.BytesIO(base64.b64decode(part['tex'].split(',',1)[1]))).convert('RGBA')
-            w,h = texture.size
-            x,y = np.rint(np.asarray(part['mesh']['verts'][:2]) -
-                          np.asarray(part['mesh']['uvs'][:2])*[w,h]).astype(int)
-            area = np.s_[y:y+h,x:x+w]
-            solid = np.asarray(texture)[:,:,3]>=250
-            source = np.asarray(texture,dtype=np.int16)[:,:,:3]
-            recovered = np.max(np.abs(source-np.asarray(hair_only,dtype=np.int16)[area]),axis=2)
-            overwritten = np.max(np.abs(source-np.asarray(without_forelocks,dtype=np.int16)[area]),axis=2)
-            assert np.any(solid & (overwritten>8)), side
-            assert np.quantile(recovered[solid],.98)<=3, (side,np.quantile(recovered[solid],[.5,.95,.98,1]))
-            affected = solid & (overwritten>8)
-            assert np.mean(recovered[affected] < overwritten[affected]) > .97, side
-
-        for side in ('left','right'):
-            part = page.evaluate("side=>{const p=M.byId['lashes_over_hair_'+side+'_0'];return {tex:p.tex,mesh:p.mesh}}",side)
-            texture = Image.open(io.BytesIO(base64.b64decode(part['tex'].split(',',1)[1]))).convert('RGBA')
-            alpha = np.asarray(texture)[:,:,3]
-            assert 10 <= alpha.max() <= 87, side
-            w,h = texture.size
-            x,y = np.rint(np.asarray(part['mesh']['verts'][:2]) -
-                          np.asarray(part['mesh']['uvs'][:2])*[w,h]).astype(int)
-            area = np.s_[y:y+h,x:x+w]
-            a,b = (np.asarray(frame,dtype=np.int16)[area] for frame in (hair_only,closed))
-            assert (np.max(np.abs(a-b),axis=2)[alpha>=10]>5).any(), side
-        page.evaluate('''()=>{for(const p of M.parts)
-            if(p.id.startsWith('lashes_over_hair_')) p.maskOnly=false;
-            M.renderStill()}''')
+            part=page.evaluate("side=>{const p=M.byId['forelock_'+side];return {tex:p.tex,mesh:p.mesh,z:p.z,eye:M.byId['eye_'+side+'_0'].z}}",side)
+            assert part['z']>part['eye'], side
+            texture=Image.open(io.BytesIO(base64.b64decode(part['tex'].split(',',1)[1]))).convert('RGBA')
+            w,h=texture.size
+            x,y=np.rint(np.asarray(part['mesh']['verts'][:2]) -
+                        np.asarray(part['mesh']['uvs'][:2])*[w,h]).astype(int)
+            area=np.s_[y:y+h,x:x+w]
+            rgba=np.asarray(texture,dtype=float)
+            alpha=rgba[:,:,3:4]/255
+            behind=np.asarray(without_forelocks,dtype=float)[area]
+            visible=np.asarray(closed,dtype=float)[area]
+            expected_blend=rgba[:,:,:3]*alpha+behind*(1-alpha)
+            half=(alpha[:,:,0]>=.48)&(alpha[:,:,0]<=.52)
+            difference=np.max(np.abs(behind-rgba[:,:,:3]),axis=2)
+            meaningful=half & (difference>20)
+            assert np.count_nonzero(meaningful)>=8, side
+            error=np.max(np.abs(visible-expected_blend),axis=2)
+            assert np.quantile(error[meaningful],.95)<=8, (side,np.quantile(error[meaningful],.95))
 
         differences = np.any(np.asarray(neutral) != np.asarray(closed), axis=2)
         eye_pixels = np.zeros(differences.shape, dtype=bool)
@@ -245,7 +233,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.12'
+    proof = ROOT / 'docs/verification/repair_0.14.13'
     proof.mkdir(parents=True, exist_ok=True)
     (proof/'obs-magenta.png').write_bytes(magenta_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')
@@ -258,8 +246,8 @@ def main():
         ImageDraw.Draw(sheet).text((i * 450 + 6, 412), label, fill='black')
     sheet.save(proof / 'blink.jpg', quality=94)
     locks = Image.new('RGB',(780,3*240),'white')
-    for row,(label,frame) in enumerate([('Open',neutral),('Closed / hair without lash overlay',hair_only),
-                                       ('Closed / translucent lash tips',closed)]):
+    for row,(label,frame) in enumerate([('Open',neutral),('Closed / eyelids behind',without_forelocks),
+                                       ('Closed / translucent front hair',closed)]):
         ImageDraw.Draw(locks).text((8,row*240+4),label,fill='black')
         locks.paste(frame.crop((550,274,810,346)).resize((780,216)),(0,row*240+22))
     locks.save(proof/'forelocks.jpg',quality=96)

@@ -258,27 +258,9 @@ def foreground_hair(artwork, eye, registered_hair):
     original[:,:,:3]*=original[:,:,3:4]/255
     composed=original*(1-weight)+donor*weight
     composed[:,:,:3]*=255/np.maximum(composed[:,:,3:4],1)
+    # A fixed aperture in the foreground lets the far ends of the moving
+    # eyelids show through. Only the overlap with each outer corner is tinted.
+    overlap = np.clip((593-xx)/8 if eye=='left' else (xx-780)/9,0,1)
+    overlap *= np.clip((yy-298)/7,0,1)*np.clip((333-yy)/8,0,1)
+    composed[:,:,3] *= 1-.5*overlap
     return np.clip(np.rint(composed),0,255).astype(np.uint8),x,y
-
-
-def translucent_lash(sprite, box, hair, eye):
-    # Retain a faint lash stroke over the hair only at the outer corner.
-    # Everything in the centre of the eye is drawn by the original eye sprite.
-    hx,hy = hair[1:]
-    x,y,x1,y1 = box
-    height,width = hair[0].shape[:2]
-    left,top = max(hx,x),max(hy,y)
-    right,bottom = min(hx+width,x1),min(hy+height,y1)
-    patch = sprite[top-y:bottom-y,left-x:right-x].copy()
-    hair_alpha = hair[0][top-hy:bottom-hy,left-hx:right-hx,3]/255
-    yy,xx = np.indices(patch.shape[:2])
-    xx, yy = xx+left, yy+top
-    corner = np.clip((595-xx)/12 if eye=='left' else (xx-775)/12,0,1)
-    band = np.clip((yy-297)/5,0,1)*np.clip((331-yy)/5,0,1)
-    gray = cv2.cvtColor(patch[:,:,:3],cv2.COLOR_BGR2GRAY)
-    ink = np.clip((112-gray.astype(float))/62,0,1)
-    patch[:,:,3] = np.rint(patch[:,:,3]*hair_alpha*corner*band*ink*.34).astype(np.uint8)
-    bx,by,w,h = cv2.boundingRect(patch[:,:,3])
-    if not w or not h or patch[:,:,3].max()<6:
-        return None
-    return patch[by:by+h,bx:bx+w].copy(),left+bx,top+by

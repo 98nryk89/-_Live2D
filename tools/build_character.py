@@ -7,7 +7,7 @@ import cv2,numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from native_artwork import NativeArtwork
 from character_features import mouth_sprites
-from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS, align_closed, foreground_hair, register_hair, translucent_lash
+from character_blinks import blink_sprites, native_eye, eye_sprite, BLINK_STEPS, align_closed, foreground_hair, register_hair
 from live2d_ai.build import make_mesh
 from character_accessories import split_accessories, native_ruby
 from character_v_neck import split_original_neck
@@ -84,10 +84,8 @@ def patch(role,box,feather=7,warp=None,opaque_core=False):
  im[:,:,3]=np.rint((255 if opaque_core else im[:,:,3])*a).astype(np.uint8)
  return im
 # Eye-only layers in the native coordinates of the frontal artwork.
-blink_paints={}
 for eye in ['left','right']:
  sprites,box=blink_sprites(images,artwork,eye)
- blink_paints[eye]=sprites,box
  for level,sprite in enumerate(sprites):
   part('eye_'+eye+'_'+str(level),sprite,box[0],box[1],(eye,level),native_coords=True)
  for role,index in [('smile',41),('surprise',42)]:
@@ -100,12 +98,7 @@ registered_hair=register_hair(hair_source,(W,H))
 for eye in ('left','right'):
  hair=foreground_hair(artwork,eye,registered_hair)
  part('forelock_'+eye,*hair,native_coords=True)
- parts[-1]['foregroundFor']=eye
- sprites,box=blink_paints[eye]
- for level,sprite in enumerate(sprites):
-  overlay=translucent_lash(sprite,box,hair,eye)
-  if overlay is not None:
-   part(f'lashes_over_hair_{eye}_{level}',*overlay,(eye,level),native_coords=True)
+ parts[-1]['fixedForeground']=True
 mouths,box,mouth_bounds,mouth_angles=mouth_sprites(images,artwork.original,levels=32)
 for form,role in enumerate(['mouth_a','mouth_i','mouth_e']):
  for level in range(1,33):part(f'mouth_{form}_{level}',mouths[(role,level)],box[0],box[1],('mouth',form*32+level),native_coords=True)
