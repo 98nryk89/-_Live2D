@@ -162,6 +162,31 @@ UPPER_SHADE = {
 }
 
 
+# Closed crease centres on the clean eye artwork. The frontal closed
+# reference has a flatter lid and a softer fold against the hair shadow.
+CLOSED_CREASE = {
+    'left': [(589,319),(599,314),(612,311),(626,310),(641,313),(653,318)],
+    'right': [(712,320),(726,313),(741,310),(755,311),(772,314),(785,319)],
+}
+
+
+def refine_closed_lid(paint, box, eye):
+    y,x = np.indices(paint.shape[:2],dtype=np.float32)
+    crease_x,crease_y = np.asarray(CLOSED_CREASE[eye]).T
+    crease = np.interp(x+box[0],crease_x,crease_y)-box[1]
+    horizontal = np.clip(np.minimum(x+box[0]-crease_x[0],crease_x[-1]-x-box[0])/9,0,1)
+    # Blend the crease towards the skin just above it. Keep the stroke and
+    # lashes separate, and leave the stationary hair and upper shade alone.
+    blend = (.55*horizontal*np.clip(1-np.abs(y-crease)/4,0,1))[:,:,None]
+    skin = cv2.remap(paint,x,(crease-6).astype(np.float32),cv2.INTER_LINEAR)
+    softened = np.rint(paint*(1-blend)+skin*blend).astype(np.uint8)
+    centre = (crease_x[0]+crease_x[-1])/2
+    radius = (crease_x[-1]-crease_x[0])/2
+    middle = np.clip(1-((x+box[0]-centre)/radius)**2,0,1)
+    lid_band = np.clip(1-np.abs(y+box[1]-318)/15,0,1)
+    return cv2.remap(softened,x,(y-2*middle*lid_band).astype(np.float32),cv2.INTER_LINEAR)
+
+
 def blink_sprites(images, artwork, eye):
     sources, upper_path, lower = LIDS[eye]
     corners = CORNERS[eye]
@@ -180,6 +205,8 @@ def blink_sprites(images, artwork, eye):
             erase = cv2.dilate(shadow.astype(np.uint8),np.ones((3,3),np.uint8))
             paint = cv2.inpaint(paint,erase,3,cv2.INPAINT_TELEA)
         adjusted = warp_lid(paint,source_lid,lid)
+        if role=='closed_front':
+            adjusted = refine_closed_lid(adjusted,box,eye)
         if role=='half_front_3':
             adjusted = curve_near_closed(adjusted,top,corners[-1],box[0])
         artwork_poses.append((adjusted,lid))
