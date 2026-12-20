@@ -79,6 +79,7 @@
       this.neutral = { yaw: 0, pitch: 0.45, rotation: null };
       this.bodySample = null; this.bodyNeutral = null;
       this.raw = null; this.state = {}; this.running = false;
+      this.poseSamples = [];
       this.eyePair = {};
       this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
@@ -131,6 +132,7 @@
       if (!this.bodySample) return;
       this.bodyNeutral = this.bodySample;
       this.eyePair = {};
+      this.poseSamples = [];
       if (this.raw) this.neutral = { ...this.raw };
       for (const key of ['BodyX','BodyY','AngleX','AngleY','AngleZ']) this.state[key] = 0;
       this.m.setParams({ BodyX: 0, BodyY: 0, AngleX: 0, AngleY: 0, AngleZ: 0 });
@@ -191,6 +193,7 @@
       const res = this.landmarker.detectForVideo(source, tsMs);
       if (!res.faceLandmarks || !res.faceLandmarks.length) {
         this.eyePair = {};
+        this.poseSamples = [];
         if (this.opts.autoSmile) this.setAutoSmile(true);
         return false;
       }
@@ -240,11 +243,23 @@
         AngleY: clamp(ay*o.gainY*(o.invY?-1:1),-10,5),
         AngleZ: clamp(az*o.gainZ*(o.invZ?-1:1),-8,5),
       };
-      for (const [key,target] of Object.entries(pose)) {
+      // Reject one-frame pose spikes on every frame, independently of the
+      // eyelids. A real turn still advances the filter while either eye is closed.
+      if (this.poseSamples.length === 0) {
+        const initial = Object.fromEntries(Object.entries(pose).map(
+          ([key,value]) => [key,this.state[key] ?? value]));
+        this.poseSamples.push(initial,initial);
+      }
+      this.poseSamples.push(pose);
+      for (const key of Object.keys(pose)) {
+        const measured = median(this.poseSamples.map(sample=>sample[key]));
+        const target = Math.sign(measured)*Math.max(0,Math.abs(measured)-.35);
         const previous = this.state[key] ?? target;
-        this.state[key] = previous + (target-previous)*(1-o.smooth);
+        const next = previous + (target-previous)*(1-o.smooth);
+        this.state[key] = target===0 && Math.abs(next)<.04 ? 0 : next;
         this.m.setParam(key,this.state[key]);
       }
+      this.poseSamples.shift();
       if (this.blinkGuard) {
         this.lastSmileTime = tsMs;
         this.lastMouthTime = tsMs;

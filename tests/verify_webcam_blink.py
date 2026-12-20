@@ -202,6 +202,24 @@ def main():
 
         page.evaluate('M.reset();window.t=new L2DTracker(M);feed(0);t.calibrate()')
         moving_start = capture()
+        # Simulate a transient kick in MediaPipe's head matrix on each
+        # blink edge, independently from the stable body landmarks.
+        pose_test = page.evaluate('''()=>{
+            const trace = blink => {
+                M.reset();window.t=new L2DTracker(M);feed(0);t.calibrate();
+                return [0,0,.10,0,-.10,0,0,.05,.07,.09].map((roll,i)=>{
+                    const closed=blink && ((i>=2 && i<=3) || i>=6);
+                    feed((i+1)*33,closed?.96:0,0,0,roll);
+                    return [M.params.AngleZ,M.params.EyeLOpen];
+                });
+            };
+            return [trace(false),trace(true)];
+        }''')
+        assert [row[0] for row in pose_test[0]] == [row[0] for row in pose_test[1]]
+        assert all(row[0] == 0 for row in pose_test[1][:7])
+        assert pose_test[1][-1][0] > pose_test[1][-2][0] > 1
+        assert pose_test[1][-1][1] == 0
+        page.evaluate('M.reset();window.t=new L2DTracker(M);feed(0);t.calibrate()')
         page.evaluate('feed(33,.95,.8,.04,.04,.95,{},.08,-.02);feed(66,.95,.8,.065,.07,.95,{},.08,-.04)')
         assert page.evaluate('M.params.EyeLOpen<.17 && M.params.BodyX<-.15 && M.params.BodyY<-.1')
         assert page.evaluate('M.params.AngleZ>1 && M.params.MouthOpen===0')
@@ -246,7 +264,7 @@ def main():
         assert len({im.tobytes() for im in levels}) == len(levels)
         assert not errors, errors
 
-    proof = ROOT / 'docs/verification/repair_0.14.27'
+    proof = ROOT / 'docs/verification/repair_0.14.28'
     proof.mkdir(parents=True, exist_ok=True)
     (proof/'obs-key-purple.png').write_bytes(key_capture)
     sheet = Image.new('RGB', (1350, 816), 'white')

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>無価値価値｜Webカメラ版 0.14.27</title>
+<title>無価値価値｜Webカメラ版 0.14.28</title>
 <style>
 :root{--bg:#1d1b24;--fg:#e8e6f0;--mut:#9b97ad;--ac:#8f7dff}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
@@ -695,6 +695,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       this.neutral = { yaw: 0, pitch: 0.45, rotation: null };
       this.bodySample = null; this.bodyNeutral = null;
       this.raw = null; this.state = {}; this.running = false;
+      this.poseSamples = [];
       this.eyePair = {};
       this.blinkGuard = false; this.eyesOpenSince = null;
       this.smileHold = 0; this.smileRelease = 0; this.autoSmiling = false; this.lastSmileTime = null;
@@ -747,6 +748,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       if (!this.bodySample) return;
       this.bodyNeutral = this.bodySample;
       this.eyePair = {};
+      this.poseSamples = [];
       if (this.raw) this.neutral = { ...this.raw };
       for (const key of ['BodyX','BodyY','AngleX','AngleY','AngleZ']) this.state[key] = 0;
       this.m.setParams({ BodyX: 0, BodyY: 0, AngleX: 0, AngleY: 0, AngleZ: 0 });
@@ -807,6 +809,7 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
       const res = this.landmarker.detectForVideo(source, tsMs);
       if (!res.faceLandmarks || !res.faceLandmarks.length) {
         this.eyePair = {};
+        this.poseSamples = [];
         if (this.opts.autoSmile) this.setAutoSmile(true);
         return false;
       }
@@ -856,11 +859,23 @@ void main(){ vec4 c = texture(uTex, vUV); if (uCut > 0.0 && c.a < uCut) discard;
         AngleY: clamp(ay*o.gainY*(o.invY?-1:1),-10,5),
         AngleZ: clamp(az*o.gainZ*(o.invZ?-1:1),-8,5),
       };
-      for (const [key,target] of Object.entries(pose)) {
+      // Reject one-frame pose spikes on every frame, independently of the
+      // eyelids. A real turn still advances the filter while either eye is closed.
+      if (this.poseSamples.length === 0) {
+        const initial = Object.fromEntries(Object.entries(pose).map(
+          ([key,value]) => [key,this.state[key] ?? value]));
+        this.poseSamples.push(initial,initial);
+      }
+      this.poseSamples.push(pose);
+      for (const key of Object.keys(pose)) {
+        const measured = median(this.poseSamples.map(sample=>sample[key]));
+        const target = Math.sign(measured)*Math.max(0,Math.abs(measured)-.35);
         const previous = this.state[key] ?? target;
-        this.state[key] = previous + (target-previous)*(1-o.smooth);
+        const next = previous + (target-previous)*(1-o.smooth);
+        this.state[key] = target===0 && Math.abs(next)<.04 ? 0 : next;
         this.m.setParam(key,this.state[key]);
       }
+      this.poseSamples.shift();
       if (this.blinkGuard) {
         this.lastSmileTime = tsMs;
         this.lastMouthTime = tsMs;
